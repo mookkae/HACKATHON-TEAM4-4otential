@@ -1,10 +1,9 @@
 package com.softeer.golroom;
 
+import com.softeer.golroom.support.IntegrationTestSupport;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
-class GolRoomApplicationTests {
+class GolRoomApplicationTests extends IntegrationTestSupport {
 
     @Test
     void contextLoads() {
