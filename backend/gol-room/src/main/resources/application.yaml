@@ -1,0 +1,13 @@
+spring:
+  application:
+    name: gol-room
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/golroom}
+    username: ${DB_USER:golroom}
+    password: ${DB_PASSWORD:golroom}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate.format_sql: true
