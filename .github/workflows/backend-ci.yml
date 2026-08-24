@@ -2,11 +2,10 @@ name: Backend CI
 
 # 통합테스트가 Testcontainers 로 MySQL 을 띄우므로 러너에 services 로 DB 를 붙이지 않는다
 on:
+  # 필수 상태 체크로 등록돼 있어 paths 필터를 두지 않는다
+  # 필터에 걸려 잡이 건너뛰면 체크가 아예 붙지 않아 PR 이 영원히 머지 불가 상태가 된다
   pull_request:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend-ci.yml'
   # 캐시를 쓰는 쪽은 이 트리거다, 기본 브랜치가 아니면 setup-gradle 이 캐시를 쓰지 않는다
   push:
     branches: [main]

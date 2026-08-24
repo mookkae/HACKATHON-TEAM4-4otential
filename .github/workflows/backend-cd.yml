@@ -26,7 +26,7 @@ jobs:
   # PR 체크 이후 main 이 움직였으면 실제 배포되는 상태는 테스트된 적이 없다
   # 이미지 빌드와 병렬로 돌리고 deploy 가 둘 다 기다린다
   test:
-    name: Test
+    name: Test before deploy
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
