@@ -1,0 +1,127 @@
+package com.softeer.golroom.common.presentation;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.softeer.golroom.common.exception.BusinessException;
+import com.softeer.golroom.common.exception.ErrorCode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest
+@Import({GlobalExceptionHandler.class, GlobalExceptionHandlerTest.TestController.class})
+class GlobalExceptionHandlerTest {
+
+    private static final String PROBLEM_JSON = MediaType.APPLICATION_PROBLEM_JSON_VALUE;
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("BusinessException은 ErrorCode의 상태와 code를 담은 ProblemDetail로 내려간다")
+    void businessException() throws Exception {
+        mockMvc.perform(get("/test/business"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("BOARD_NOT_FOUND"))
+                .andExpect(jsonPath("$.detail").value("보드를 찾을 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("@Valid 실패는 400 INVALID_REQUEST와 필드별 errors를 담는다")
+    void validationFailure() throws Exception {
+        mockMvc.perform(post("/test/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errors[0].field").value("title"))
+                .andExpect(jsonPath("$.errors[0].message").value("제목은 필수입니다."));
+    }
+
+    @Test
+    @DisplayName("깨진 JSON은 필드 사유 없이 400 INVALID_REQUEST로 내려간다")
+    void malformedJson() throws Exception {
+        mockMvc.perform(post("/test/validate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errors").isEmpty());
+    }
+
+    @Test
+    @DisplayName("매핑되지 않은 예외는 내부 메시지를 감추고 500 INTERNAL_ERROR로 내려간다")
+    void unexpectedException() throws Exception {
+        mockMvc.perform(get("/test/boom"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.detail").value("서버 오류가 발생했습니다."));
+    }
+
+    @RestController
+    static class TestController {
+
+        @GetMapping("/test/business")
+        void business() {
+            throw new BusinessException(TestErrorCode.BOARD_NOT_FOUND);
+        }
+
+        @PostMapping("/test/validate")
+        void validate(@Valid @RequestBody TestRequest request) {
+        }
+
+        @GetMapping("/test/boom")
+        void boom() {
+            throw new IllegalStateException("노출되면 안 되는 내부 메시지");
+        }
+    }
+
+    record TestRequest(@NotBlank(message = "제목은 필수입니다.") String title) {
+    }
+
+    enum TestErrorCode implements ErrorCode {
+
+        BOARD_NOT_FOUND(HttpStatus.NOT_FOUND, "보드를 찾을 수 없습니다.");
+
+        private final HttpStatus status;
+        private final String message;
+
+        TestErrorCode(HttpStatus status, String message) {
+            this.status = status;
+            this.message = message;
+        }
+
+        @Override
+        public String code() {
+            return name();
+        }
+
+        @Override
+        public HttpStatus status() {
+            return status;
+        }
+
+        @Override
+        public String message() {
+            return message;
+        }
+    }
+}
