@@ -8,6 +8,7 @@ services:
     # env_file 로 두면 compose 가 값 안의 $ 를 변수 참조로 해석해 비밀번호가 조용히 잘린다
     environment:
       SPRING_PROFILES_ACTIVE: prod
+      TZ: Asia/Seoul
       DB_HOST: ${DB_HOST:?배포 스크립트가 DB_HOST 를 내려주지 않았다}
       DB_PORT: ${DB_PORT:-3306}
       DB_NAME: ${DB_NAME:?배포 스크립트가 DB_NAME 을 내려주지 않았다}
