@@ -13,8 +13,9 @@ services:
       DB_NAME: ${DB_NAME:?배포 스크립트가 DB_NAME 을 내려주지 않았다}
       DB_USERNAME: ${DB_USERNAME:?배포 스크립트가 DB_USERNAME 을 내려주지 않았다}
       DB_PASSWORD: ${DB_PASSWORD:?배포 스크립트가 DB_PASSWORD 를 내려주지 않았다}
+    # nginx 가 443 을 받아 여기로 넘긴다, 0.0.0.0 에 묶으면 앱이 외부에 직접 노출된다
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     # up --wait 가 이 판정을 기다린다, 없으면 앱이 부팅 중 죽어도 배포가 성공으로 보고된다
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
