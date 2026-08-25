@@ -31,7 +31,4 @@ yarn-debug.log*
 yarn-error.log*
 
 ### Claude Code ###
-# 전역 ~/.gitignore_global 이 .claude/ 를 막고 있어 예외를 다시 연다
-# 저장소 .gitignore 가 전역보다 우선순위가 높다
-!.claude/
-.claude/settings.local.json
+.claude/
