@@ -32,7 +32,7 @@ public class UserController {
     }
 
     @GetMapping("/me")
-    public UserResponse me(@CurrentUser UserIdentity identity) {
-        return UserResponse.from(identity);
+    public ResponseEntity<UserResponse> me(@CurrentUser UserIdentity identity) {
+        return ResponseEntity.ok(UserResponse.from(identity));
     }
 }
