@@ -1,0 +1,129 @@
+package com.softeer.golroom.candidate.domain;
+
+import com.softeer.golroom.candidate.exception.CandidateErrorCode;
+import com.softeer.golroom.common.domain.BaseTimeEntity;
+import com.softeer.golroom.common.exception.BusinessException;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+@Getter
+@Entity
+@Table(name = "room_candidates",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_room_candidates_board_platform_room",
+                columnNames = {"board_code", "platform", "external_room_id"}))
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class RoomCandidate extends BaseTimeEntity {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    // boards.code 에 유니크 제약이 있어 자연키로 쓴다. 도메인 경계를 넘는 연관관계를 만들지 않는다
+    @Column(name = "board_code", nullable = false, length = 12)
+    private String boardCode;
+
+    @Enumerated(EnumType.STRING)
+    // JdbcTypeCode 가 없으면 Hibernate 가 MySQL enum(...) 컬럼을 만들고,
+    // ddl-auto: update 는 그 타입을 나중에 바꿔 주지 않는다
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private Platform platform;
+
+    @Column(name = "external_stay_id", nullable = false, length = 64)
+    private String externalStayId;
+
+    @Column(name = "external_room_id", nullable = false, length = 64)
+    private String externalRoomId;
+
+    @Column(nullable = false, length = 200)
+    private String stayName;
+
+    @Column(nullable = false, length = 200)
+    private String roomName;
+
+    @Column(length = 300)
+    private String address;
+
+    @Column(length = 200)
+    private String locationDescription;
+
+    private Double latitude;
+
+    private Double longitude;
+
+    @Column(length = 500)
+    private String imageUrl;
+
+    @Column(nullable = false, length = 1000)
+    private String linkUrl;
+
+    // 두 컬럼이 모두 null 이면 Hibernate 가 이 필드를 null 로 돌려준다
+    @Embedded
+    @AttributeOverride(name = "totalWon", column = @Column(name = "total_won"))
+    @AttributeOverride(name = "originalWon", column = @Column(name = "original_won"))
+    private RoomPrice price;
+
+    @Embedded
+    @AttributeOverride(name = "checkInText", column = @Column(name = "check_in_text", length = 60))
+    @AttributeOverride(name = "checkInFrom", column = @Column(name = "check_in_from"))
+    @AttributeOverride(name = "checkOutText", column = @Column(name = "check_out_text", length = 60))
+    @AttributeOverride(name = "checkOutUntil", column = @Column(name = "check_out_until"))
+    private CheckInOut checkInOut;
+
+    @Embedded
+    @AttributeOverride(name = "free", column = @Column(name = "free_cancellation", nullable = false))
+    @AttributeOverride(name = "text", column = @Column(name = "cancel_policy_text", length = 200))
+    private CancellationPolicy cancellationPolicy;
+
+    @Column(nullable = false)
+    private boolean soldOut;
+
+    @Column(name = "registrant_id", nullable = false)
+    private Long registrantId;
+
+    public static RoomCandidate fromLink(String boardCode, AccommodationLink link,
+                                         ParsedStay stay, ParsedRoom room,
+                                         String linkUrl, Long registrantId) {
+        RoomCandidate candidate = new RoomCandidate();
+        candidate.boardCode = boardCode;
+        candidate.platform = link.platform();
+        candidate.externalStayId = link.stayId();
+        candidate.externalRoomId = room.externalRoomId();
+        candidate.stayName = stay.name();
+        candidate.roomName = room.name();
+        candidate.address = stay.address();
+        candidate.locationDescription = stay.locationDescription();
+        candidate.latitude = stay.latitude();
+        candidate.longitude = stay.longitude();
+        candidate.imageUrl = room.imageUrl() != null ? room.imageUrl() : stay.imageUrl();
+        candidate.linkUrl = linkUrl;
+        candidate.price = room.price();
+        candidate.checkInOut = room.checkInOut();
+        candidate.cancellationPolicy = room.cancellationPolicy();
+        candidate.soldOut = room.soldOut();
+        candidate.registrantId = registrantId;
+        return candidate;
+    }
+
+    public void ensureRemovableBy(Long userId, Long boardOwnerId) {
+        if (userId.equals(boardOwnerId) || userId.equals(registrantId)) {
+            return;
+        }
+        throw new BusinessException(CandidateErrorCode.NOT_REMOVABLE);
+    }
+}

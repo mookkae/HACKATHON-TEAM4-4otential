@@ -1,0 +1,95 @@
+package com.softeer.golroom.candidate.domain;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.softeer.golroom.common.exception.BusinessException;
+
+import java.time.LocalTime;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+class RoomCandidateTest {
+
+    private static final String BOARD_CODE = "ABCDEFGHJKLM";
+    private static final Long OWNER_ID = 1L;
+    private static final Long MEMBER_ID = 2L;
+    private static final Long STRANGER_ID = 3L;
+
+    // 카드에 뜨는 항목이 열넷이라 하나쯤 빠뜨리기 쉽고,
+    // 빠뜨리면 화면에서 빈칸으로만 보여 원인을 찾기 어렵다
+    @DisplayName("링크와 읽어온 방으로 카드의 표시 항목이 채워진다")
+    @Test
+    void fillsCardFieldsFromParsedRoom() {
+        // given & when
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // then : 플랫폼 뱃지, 숙소명, 방 이름, 위치 설명이 카드 윗줄을 만든다
+        assertThat(candidate.getPlatform()).isEqualTo(Platform.YEOGI);
+        assertThat(candidate.getStayName()).isEqualTo("스카이베이호텔 경포");
+        assertThat(candidate.getRoomName()).isEqualTo("스탠다드 더블");
+        assertThat(candidate.getLocationDescription()).isEqualTo("해변 도보 5분");
+
+        // then : 정가와 판매가가 함께 있어야 카드에 취소선 가격이 그려진다
+        assertThat(candidate.getPrice().totalWon()).isEqualTo(242_000L);
+        assertThat(candidate.getPrice().discountRate()).isEqualTo(56);
+
+        // then : 아랫줄의 취소정책과 체크인/아웃
+        assertThat(candidate.getCancellationPolicy().displayText()).isEqualTo("무료취소 - 9월 3일 23:59까지");
+        assertThat(candidate.getCheckInOut().checkInText()).isEqualTo("15:00");
+        assertThat(candidate.getCheckInOut().checkInFrom()).isEqualTo(LocalTime.of(15, 0));
+
+        // then : "최화진 등록" 자리
+        assertThat(candidate.getRegistrantId()).isEqualTo(MEMBER_ID);
+    }
+
+    @DisplayName("등록자도 방장도 아니면 지울 수 없다")
+    @Test
+    void rejectsRemovalByStranger() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then
+        assertThatThrownBy(() -> candidate.ensureRemovableBy(STRANGER_ID, OWNER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("올린 사람과 방장만");
+    }
+
+    // 남이 올린 카드가 방을 어지럽힐 때 방장이 정리할 수 있어야 한다
+    @DisplayName("방장은 남이 올린 후보도 지울 수 있다")
+    @Test
+    void allowsRemovalByBoardOwner() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then : 예외 없이 끝나는 것이 통과 조건이다
+        candidate.ensureRemovableBy(OWNER_ID, OWNER_ID);
+    }
+
+    @DisplayName("올린 사람은 자기 후보를 지울 수 있다")
+    @Test
+    void allowsRemovalByRegistrant() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then
+        candidate.ensureRemovableBy(MEMBER_ID, OWNER_ID);
+    }
+
+    private RoomCandidate candidate(Long registrantId) {
+        ParsedRoom room = new ParsedRoom("752891", "스탠다드 더블",
+                new RoomPrice(242_000L, 550_000L),
+                new CheckInOut("15:00", LocalTime.of(15, 0), "11:00", LocalTime.of(11, 0)),
+                new CancellationPolicy(true, "무료취소 - 9월 3일 23:59까지"),
+                false, "https://img.example.com/room.jpg");
+        ParsedStay stay = new ParsedStay("스카이베이호텔 경포", "강원 강릉시 강문동 258-4",
+                "해변 도보 5분", 37.8038, 128.9082, "https://img.example.com/stay.jpg",
+                List.of("수영장", "사우나"), List.of(room));
+
+        return RoomCandidate.fromLink(BOARD_CODE,
+                new AccommodationLink(Platform.YEOGI, "49688"), stay, room,
+                "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-09-06",
+                registrantId);
+    }
+}
