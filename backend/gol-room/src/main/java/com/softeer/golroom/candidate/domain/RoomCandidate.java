@@ -4,7 +4,9 @@ import com.softeer.golroom.candidate.exception.CandidateErrorCode;
 import com.softeer.golroom.common.domain.BaseTimeEntity;
 import com.softeer.golroom.common.exception.BusinessException;
 import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,8 +14,11 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -90,6 +95,16 @@ public class RoomCandidate extends BaseTimeEntity {
     @AttributeOverride(name = "text", column = @Column(name = "cancel_policy_text", length = 200))
     private CancellationPolicy cancellationPolicy;
 
+    // 링크를 다시 부르지 않으면 되살릴 수 없어 카드에 남긴다
+    @ElementCollection
+    @CollectionTable(name = "room_candidate_amenities",
+            joinColumns = @JoinColumn(name = "candidate_id"))
+    @Column(name = "amenity", nullable = false, length = 60)
+    private List<String> amenities = new ArrayList<>();
+
+    @Column(length = 200)
+    private String benefit;
+
     @Column(nullable = false)
     private boolean soldOut;
 
@@ -115,9 +130,17 @@ public class RoomCandidate extends BaseTimeEntity {
         candidate.price = room.price();
         candidate.checkInOut = room.checkInOut();
         candidate.cancellationPolicy = room.cancellationPolicy();
+        candidate.amenities.addAll(stay.amenities());
+        candidate.benefit = room.benefit();
         candidate.soldOut = room.soldOut();
         candidate.registrantId = registrantId;
         return candidate;
+    }
+
+    // unmodifiableList 는 감싸기만 해서 지연 로딩 목록이 그대로 밖으로 나간다.
+    // 트랜잭션이 끝난 뒤 직렬화되면서 터지므로 여기서 값을 떠 담는다
+    public List<String> getAmenities() {
+        return List.copyOf(amenities);
     }
 
     public void ensureRemovableBy(Long userId, Long boardOwnerId) {

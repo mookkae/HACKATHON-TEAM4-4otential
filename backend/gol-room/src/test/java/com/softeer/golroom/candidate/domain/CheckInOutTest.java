@@ -1,6 +1,7 @@
 package com.softeer.golroom.candidate.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalTime;
 import org.junit.jupiter.api.DisplayName;
@@ -34,5 +35,17 @@ class CheckInOutTest {
         // then
         assertThat(times.checkInFrom()).isNull();
         assertThat(times.checkOutText()).isNull();
+    }
+
+    // 비교용 시각은 표시 문구를 읽어서 만든다. 그래서 시각만 있고 문구가 없는 조합은
+    // 나올 수 없다. 그런 값이 만들어지면 카드의 그 줄이 통째로 빈칸이 되고 원인도 안 보인다
+    @DisplayName("문구 없이 시각만 있는 값은 만들 수 없다")
+    @Test
+    void rejectsTimeWithoutText() {
+        // when & then
+        assertThatThrownBy(() -> new CheckInOut(null, LocalTime.of(15, 0), "11:00", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CheckInOut("15:00", null, null, LocalTime.of(11, 0)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

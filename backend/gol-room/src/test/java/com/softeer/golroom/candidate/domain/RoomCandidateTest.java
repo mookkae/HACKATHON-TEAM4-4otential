@@ -42,6 +42,10 @@ class RoomCandidateTest {
 
         // then : "최화진 등록" 자리
         assertThat(candidate.getRegistrantId()).isEqualTo(MEMBER_ID);
+
+        // then : 편의시설과 혜택은 링크를 다시 부르지 않으면 되살릴 수 없으므로 카드에 남긴다
+        assertThat(candidate.getAmenities()).containsExactly("수영장", "사우나");
+        assertThat(candidate.getBenefit()).isEqualTo("7% 쿠폰 적용가");
     }
 
     @DisplayName("등록자도 방장도 아니면 지울 수 없다")
@@ -82,7 +86,7 @@ class RoomCandidateTest {
                 new RoomPrice(242_000L, 550_000L),
                 new CheckInOut("15:00", LocalTime.of(15, 0), "11:00", LocalTime.of(11, 0)),
                 new CancellationPolicy(true, "무료취소 - 9월 3일 23:59까지"),
-                false, "https://img.example.com/room.jpg");
+                "7% 쿠폰 적용가", false, "https://img.example.com/room.jpg");
         ParsedStay stay = new ParsedStay("스카이베이호텔 경포", "강원 강릉시 강문동 258-4",
                 "해변 도보 5분", 37.8038, 128.9082, "https://img.example.com/stay.jpg",
                 List.of("수영장", "사우나"), List.of(room));

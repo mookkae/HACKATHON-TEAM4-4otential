@@ -89,8 +89,20 @@ public class YanoljaAccommodationReader implements AccommodationReader {
                 new RoomPrice(total, rackRate(price, total)),
                 new CheckInOut(checkIn, toTime(checkIn), checkOut, toTime(checkOut)),
                 cancellationPolicy(ratePlan),
+                benefitOf(ratePlan),
                 price.path("soldOut").asBoolean(false),
                 image);
+    }
+
+    // 조식이나 라운지 이용 같은 요금제 혜택이다. 조회 날짜에 따라 통째로 비기도 한다
+    private String benefitOf(JsonNode ratePlan) {
+        for (JsonNode line : ratePlan.path("descriptions")) {
+            String text = line.asString("").trim();
+            if (!text.isEmpty() && !".".equals(text)) {
+                return text.length() > 200 ? text.substring(0, 200) : text;
+            }
+        }
+        return null;
     }
 
     // 5박 조회에서는 cancelPolicy 가 통째로 비고 filters 에만 무료취소가 남는다

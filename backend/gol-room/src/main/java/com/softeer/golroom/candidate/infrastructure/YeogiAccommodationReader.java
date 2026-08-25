@@ -93,8 +93,20 @@ public class YeogiAccommodationReader implements AccommodationReader {
                 new CancellationPolicy(
                         "FREE".equals(label.path("cancelType").asString("")),
                         label.path("cancel").asString(null)),
+                benefitOf(stay),
                 !"OPEN".equals(room.path("additional").path("status").asString("")),
                 imageOf(room));
+    }
+
+    // "7% 쿠폰 적용가" 처럼 방에 붙는 혜택 문구다. 없는 방이 더 많다
+    private String benefitOf(JsonNode stay) {
+        for (JsonNode badge : stay.path("badges")) {
+            String text = badge.path("text").asString(null);
+            if (text != null && !text.isBlank()) {
+                return text;
+            }
+        }
+        return null;
     }
 
     private LocalTime toTime(String text) {

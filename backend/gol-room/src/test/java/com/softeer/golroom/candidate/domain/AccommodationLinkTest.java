@@ -23,7 +23,10 @@ class AccommodationLinkTest {
             // 여기어때는 구 도메인이 아직 살아 있어 공유 링크로 섞여 들어온다
             "https://www.goodchoice.kr/domestic-accommodations/49688, YEOGI, 49688",
             "https://www.airbnb.co.kr/rooms/1733000444010971314, AIRBNB, 1733000444010971314",
-            "https://www.airbnb.com/rooms/1733000444010971314, AIRBNB, 1733000444010971314"
+            "https://www.airbnb.com/rooms/1733000444010971314, AIRBNB, 1733000444010971314",
+            // 호스트는 대소문자를 가리지 않는다. 메일이나 문서를 거쳐 오면 대문자로 바뀌어 있기도 하다
+            "https://WWW.YEOGI.COM/domestic-accommodations/49688, YEOGI, 49688",
+            "https://Nol.Yanolja.com/stay/domestic/3000775, YANOLJA, 3000775"
     })
     void readsPlatformAndStayId(String url, Platform platform, String stayId) {
         // when

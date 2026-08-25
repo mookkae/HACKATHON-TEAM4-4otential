@@ -56,6 +56,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 11. 목록 조회 권한
  * 초대 코드를 알아도 참여하지 않았으면 후보 목록을 볼 수 없다
+ * <p>
+ * 12. 한 요청에 같은 방이 두 번
+ * 체크박스를 두 번 눌러 같은 방이 겹쳐 와도 카드는 한 장만 생긴다
  */
 @DisplayName("링크 후보 등록 통합 테스트")
 @Import(FixturePageLoader.Config.class)
@@ -90,7 +93,9 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.stayName").value("스카이베이호텔 경포"))
                 .andExpect(jsonPath("$.rooms.length()").value(Matchers.greaterThan(1)))
                 .andExpect(jsonPath("$.rooms[0].externalRoomId").isNotEmpty())
-                .andExpect(jsonPath("$.rooms[0].totalWon").isNumber());
+                .andExpect(jsonPath("$.rooms[0].totalWon").isNumber())
+                // then : 방을 고를 때도 편의시설을 보고 판단한다
+                .andExpect(jsonPath("$.amenities").isNotEmpty());
     }
 
     @Test
@@ -117,6 +122,9 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].platform").value("YEOGI"))
                 .andExpect(jsonPath("$[0].registrant.nickname").value("김골룸"))
+                // then : 편의시설과 혜택도 카드에 함께 내려간다
+                .andExpect(jsonPath("$[0].amenities").isNotEmpty())
+                .andExpect(jsonPath("$[0].benefit").isNotEmpty())
                 // then : 카드에서 링크를 열면 카드에 적힌 가격과 같은 화면이 떠야 한다
                 .andExpect(jsonPath("$[0].linkUrl").value(
                         Matchers.containsString("checkIn=2026-09-06")));
@@ -149,7 +157,10 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
         // then : 처음 올린 사람이 그대로 등록자로 남는다
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
                 .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].registrant.nickname").value("김골룸"));
+                .andExpect(jsonPath("$[0].registrant.nickname").value("김골룸"))
+                // then : 편의시설과 혜택도 카드에 함께 내려간다
+                .andExpect(jsonPath("$[0].amenities").isNotEmpty())
+                .andExpect(jsonPath("$[0].benefit").isNotEmpty());
     }
 
     @Test
@@ -238,6 +249,31 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(stranger))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
+    }
+
+    // 화면에서 막을 수도 있지만 같은 요청 안의 중복은 서버가 걸러 주는 편이 낫다.
+    // 이미 등록된 방을 다시 올리는 것(시나리오 3)과는 다른 상황이다
+    @Test
+    @DisplayName("시나리오 12 : 한 요청에 같은 방이 두 번 와도 카드는 한 장만 생긴다")
+    void scenario12_DeduplicatesRoomIdsInOneRequest() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        String roomId = previewRoomIds(owner, code).getFirst();
+
+        // when
+        mockMvc.perform(post("/api/boards/" + code + "/candidates")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["%s","%s"]}
+                                """.formatted(YEOGI_URL, roomId, roomId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(1));
+
+        // then
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(jsonPath("$.length()").value(1));
     }
 
     private long registerFirstRoom(Cookie cookie, String code) throws Exception {

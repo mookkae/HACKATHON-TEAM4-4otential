@@ -86,6 +86,8 @@ public class AirbnbAccommodationReader implements AccommodationReader {
                         FREE_CANCELLATION.equals(
                                 bookIt.path("integratedTip").path("type").asString("")),
                         kicker),
+                // 에어비앤비는 방에 붙는 혜택을 주지 않는다
+                null,
                 !available,
                 stay.imageUrl());
     }

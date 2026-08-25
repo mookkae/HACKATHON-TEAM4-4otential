@@ -12,11 +12,12 @@ public record PreviewInfo(
         String address,
         String locationDescription,
         String imageUrl,
+        List<String> amenities,
         List<PreviewRoomInfo> rooms
 ) {
     public static PreviewInfo of(AccommodationLink link, ParsedStay stay) {
         return new PreviewInfo(link.platform(), stay.name(), stay.address(),
-                stay.locationDescription(), stay.imageUrl(),
+                stay.locationDescription(), stay.imageUrl(), stay.amenities(),
                 stay.rooms().stream().map(PreviewRoomInfo::from).toList());
     }
 
@@ -29,6 +30,7 @@ public record PreviewInfo(
             String checkInText,
             String checkOutText,
             String cancelPolicy,
+            String benefit,
             boolean soldOut,
             String imageUrl
     ) {
@@ -42,6 +44,7 @@ public record PreviewInfo(
                     room.checkInOut().checkInText(),
                     room.checkInOut().checkOutText(),
                     room.cancellationPolicy().displayText(),
+                    room.benefit(),
                     room.soldOut(),
                     room.imageUrl());
         }

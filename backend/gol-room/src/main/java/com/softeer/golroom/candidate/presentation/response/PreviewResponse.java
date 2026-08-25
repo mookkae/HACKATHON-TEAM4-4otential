@@ -10,10 +10,11 @@ public record PreviewResponse(
         String address,
         String locationDescription,
         String imageUrl,
+        List<String> amenities,
         List<PreviewInfo.PreviewRoomInfo> rooms
 ) {
     public static PreviewResponse from(PreviewInfo info) {
         return new PreviewResponse(info.platform(), info.stayName(), info.address(),
-                info.locationDescription(), info.imageUrl(), info.rooms());
+                info.locationDescription(), info.imageUrl(), info.amenities(), info.rooms());
     }
 }

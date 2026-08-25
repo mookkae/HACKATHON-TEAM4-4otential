@@ -5,6 +5,7 @@ import com.softeer.golroom.common.exception.BusinessException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,7 +26,8 @@ public record AccommodationLink(Platform platform, String stayId) {
 
     public static AccommodationLink parse(String rawUrl) {
         URI uri = toUri(rawUrl);
-        String host = uri.getHost() == null ? "" : uri.getHost();
+        // 호스트는 대소문자를 가리지 않는다. URI 는 원문을 그대로 두므로 여기서 낮춘다
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
         String path = uri.getPath() == null ? "" : uri.getPath();
 
         for (Rule rule : RULES) {

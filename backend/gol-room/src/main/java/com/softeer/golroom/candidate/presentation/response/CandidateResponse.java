@@ -4,6 +4,7 @@ import com.softeer.golroom.candidate.application.dto.CandidateInfo;
 import com.softeer.golroom.candidate.domain.Platform;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 
 public record CandidateResponse(
         Long id,
@@ -25,6 +26,8 @@ public record CandidateResponse(
         LocalTime checkOutUntil,
         boolean freeCancellation,
         String cancelPolicy,
+        List<String> amenities,
+        String benefit,
         boolean soldOut,
         RegistrantResponse registrant,
         LocalDateTime registeredAt
@@ -37,7 +40,8 @@ public record CandidateResponse(
                 info.totalWon(), info.originalWon(), info.discountRate(),
                 info.checkInText(), info.checkInFrom(),
                 info.checkOutText(), info.checkOutUntil(),
-                info.freeCancellation(), info.cancelPolicy(), info.soldOut(),
+                info.freeCancellation(), info.cancelPolicy(),
+                info.amenities(), info.benefit(), info.soldOut(),
                 new RegistrantResponse(info.registrant().userId(), info.registrant().nickname()),
                 info.registeredAt());
     }

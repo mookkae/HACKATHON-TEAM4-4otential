@@ -11,4 +11,17 @@ public record CheckInOut(
         LocalTime checkInFrom,
         String checkOutText,
         LocalTime checkOutUntil
-) {}
+) {
+
+    public CheckInOut {
+        // 시각은 문구를 읽어서 만든다. 문구 없이 시각만 있으면 어딘가에서 잘못 조립된 것이다
+        requireTextWhenTimeExists(checkInText, checkInFrom, "체크인");
+        requireTextWhenTimeExists(checkOutText, checkOutUntil, "체크아웃");
+    }
+
+    private static void requireTextWhenTimeExists(String text, LocalTime time, String label) {
+        if (time != null && (text == null || text.isBlank())) {
+            throw new IllegalArgumentException(label + " 시각만 있고 표시 문구가 없습니다: " + time);
+        }
+    }
+}

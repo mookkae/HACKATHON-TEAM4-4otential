@@ -47,8 +47,11 @@ public class RoomCandidateService {
         ParsedStay stay = reader.read(link, query);
         String linkUrl = reader.url(link, query).toString();
 
+        // 체크박스를 두 번 눌러 같은 방이 겹쳐 오는 것은 이미 등록된 방을 다시 올리는 것과 다르다.
+        // 앞의 것은 걸러 주고, 뒤의 것만 DUPLICATE_CANDIDATE 로 거절한다
         return command.roomIds().stream()
-                .map(roomId -> pick(stay, roomId))
+                .distinct()
+                .map(stay::roomOf)
                 .map(room -> save(code, link, stay, room, linkUrl, userId))
                 .map(candidate -> CandidateInfo.of(candidate, board))
                 .toList();
@@ -74,13 +77,6 @@ public class RoomCandidateService {
 
         candidate.ensureRemovableBy(userId, board.ownerId());
         candidateRepository.delete(candidate);
-    }
-
-    private ParsedRoom pick(ParsedStay stay, String roomId) {
-        return stay.rooms().stream()
-                .filter(room -> room.externalRoomId().equals(roomId))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(CandidateErrorCode.ROOM_NOT_FOUND));
     }
 
     // 같은 플랫폼의 같은 방이면 거절한다. URL 이 아니라 방 단위로 보므로

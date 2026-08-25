@@ -4,6 +4,7 @@ import com.softeer.golroom.board.application.dto.BoardInfo;
 import com.softeer.golroom.candidate.domain.Platform;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.time.LocalTime;
 
 public record CandidateInfo(
@@ -26,6 +27,8 @@ public record CandidateInfo(
         LocalTime checkOutUntil,
         boolean freeCancellation,
         String cancelPolicy,
+        List<String> amenities,
+        String benefit,
         boolean soldOut,
         RegistrantInfo registrant,
         LocalDateTime registeredAt
@@ -54,6 +57,8 @@ public record CandidateInfo(
                 candidate.getCheckInOut().checkOutUntil(),
                 candidate.getCancellationPolicy().free(),
                 candidate.getCancellationPolicy().displayText(),
+                candidate.getAmenities(),
+                candidate.getBenefit(),
                 candidate.isSoldOut(),
                 new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
                 candidate.getCreatedAt());
