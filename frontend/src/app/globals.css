@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
+/*
+ * 시연 화면이 기기 설정에 따라 달라지지 않도록 라이트 팔레트로 고정한다.
+ * 다크 모드를 켜둔 참여자 폰에서 색이 뒤집히면 같은 화면을 보고 이야기할 수 없다.
+ */
 :root {
   --background: #ffffff;
-  --foreground: #171717;
+  --foreground: #17171a;
+  --muted: #8a8a92;
+  --line: #e8e8ec;
+  --surface: #f7f7f9;
+  --accent: #17171a;
+  --danger: #c2410c;
+  --ok: #16a34a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-surface: var(--surface);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
   --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* Geist 에는 한글 글리프가 없어 시스템 한글 폰트로 떨어뜨린다 */
+  font-family: var(--font-geist-sans), "Apple SD Gothic Neo", "Pretendard",
+    "Malgun Gothic", sans-serif;
+
+  /* 아래 넷이 "웹 같다"는 인상을 만드는 주범이라 함께 끈다 */
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* 입력한 값은 복사할 수 있어야 한다 */
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* iOS 는 16px 미만 입력 필드에 포커스가 가면 화면을 확대한다. 그 순간 앱이 아니게 된다 */
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+
+button {
+  cursor: pointer;
+}
+
+@utility safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+
+@utility safe-top {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* 하단 고정 영역이 홈 인디케이터에 씹히지 않도록 확보하는 여백 */
+@utility pb-safe-dock {
+  padding-bottom: calc(env(safe-area-inset-bottom) + 5.5rem);
 }

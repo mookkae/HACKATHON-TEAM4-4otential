@@ -1,0 +1,309 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+
+/*
+ * 앱처럼 보이게 만드는 것은 장식이 아니라 구조다.
+ * 상단바와 하단 액션 영역을 고정하고 가운데만 스크롤한다.
+ * 웹은 페이지 전체가 스크롤되고 앱은 그렇지 않은데, 그 차이가 체감의 절반이다.
+ */
+
+export function AppBar({
+  title,
+  back,
+  right,
+}: {
+  title?: string;
+  back?: boolean;
+  right?: ReactNode;
+}) {
+  const router = useRouter();
+  return (
+    <header className="safe-top sticky top-0 z-20 bg-background/95 backdrop-blur">
+      <div className="flex h-12 items-center gap-1 px-2">
+        {back ? (
+          <button
+            type="button"
+            aria-label="뒤로"
+            onClick={() => router.back()}
+            className="flex size-11 items-center justify-center rounded-full text-xl active:bg-surface"
+          >
+            ‹
+          </button>
+        ) : (
+          <span className="size-11" />
+        )}
+        <h1 className="flex-1 truncate text-center text-[15px] font-semibold">
+          {title}
+        </h1>
+        <span className="flex min-w-11 justify-end pr-1">{right}</span>
+      </div>
+    </header>
+  );
+}
+
+export function Screen({ children }: { children: ReactNode }) {
+  return <div className="flex flex-1 flex-col">{children}</div>;
+}
+
+/** 상단바 우측에 놓는 아이콘 버튼. 알림, 결제수단, 참여자가 여기에 나란히 선다 */
+export function IconButton({
+  label,
+  badge,
+  onClick,
+  children,
+}: {
+  label: string;
+  badge?: number;
+  onClick?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="relative flex size-11 items-center justify-center rounded-full text-[17px] active:bg-surface"
+    >
+      {children}
+      {badge && badge > 0 ? (
+        <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-danger" />
+      ) : null}
+    </button>
+  );
+}
+
+/** 메인과 투표 두 탭. 하단 고정이라 홈 인디케이터 영역을 함께 확보한다 */
+export function TabBar({
+  code,
+  active,
+}: {
+  code: string;
+  active: "board" | "vote";
+}) {
+  const router = useRouter();
+  const tabs = [
+    { key: "board" as const, label: "메인", href: `/room/${code}`, icon: "▦" },
+    { key: "vote" as const, label: "투표", href: `/room/${code}/vote`, icon: "✓" },
+  ];
+  return (
+    <nav className="safe-bottom sticky bottom-0 z-20 mt-auto flex border-t border-line bg-background pt-1">
+      {tabs.map((tab) => (
+        <button
+          key={tab.key}
+          type="button"
+          aria-current={active === tab.key ? "page" : undefined}
+          onClick={() => router.replace(tab.href)}
+          className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
+            active === tab.key ? "font-bold text-foreground" : "text-muted"
+          }`}
+        >
+          <span className="text-[15px]">{tab.icon}</span>
+          {tab.label}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Body({ children }: { children: ReactNode }) {
+  return <main className="flex flex-1 flex-col px-5 pt-2">{children}</main>;
+}
+
+/** 하단에 고정되는 주요 동작 영역. 홈 인디케이터에 씹히지 않도록 여백을 확보한다 */
+export function Dock({ children }: { children: ReactNode }) {
+  return (
+    <div className="safe-bottom sticky bottom-0 z-20 mt-auto space-y-2 bg-background px-5 pt-3">
+      {children}
+    </div>
+  );
+}
+
+export function Button({
+  children,
+  onClick,
+  disabled,
+  variant = "solid",
+  type = "button",
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  variant?: "solid" | "outline" | "ghost";
+  type?: "button" | "submit";
+}) {
+  const styles = {
+    solid:
+      "bg-accent text-white active:opacity-80 disabled:bg-line disabled:text-muted",
+    outline: "border border-foreground active:bg-surface disabled:opacity-40",
+    ghost: "text-muted active:bg-surface",
+  }[variant];
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      className={`min-h-12 w-full rounded-xl px-4 text-[15px] font-semibold transition-opacity ${styles}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className="block py-3">
+      <span className="text-[15px] font-semibold">{label}</span>
+      {hint ? (
+        <span className="mt-1 block text-[13px] leading-relaxed text-muted">
+          {hint}
+        </span>
+      ) : null}
+      <div className="mt-2">{children}</div>
+    </label>
+  );
+}
+
+export function TextInput({
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+  autoFocus,
+  inputMode,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  autoFocus?: boolean;
+  inputMode?: "text" | "url";
+}) {
+  return (
+    <input
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      maxLength={maxLength}
+      autoFocus={autoFocus}
+      inputMode={inputMode}
+      className="min-h-12 w-full rounded-xl border border-line bg-background px-4 outline-none placeholder:text-muted focus:border-foreground"
+    />
+  );
+}
+
+export function Chip({
+  children,
+  selected,
+  onClick,
+}: {
+  children: ReactNode;
+  selected?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`min-h-11 rounded-full border px-4 text-[14px] transition-colors ${
+        selected
+          ? "border-accent bg-accent text-white"
+          : "border-line text-muted active:bg-surface"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Stepper({
+  value,
+  onChange,
+  min = 1,
+  max = 20,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  min?: number;
+  max?: number;
+}) {
+  return (
+    <div className="flex min-h-12 items-center justify-between rounded-xl border border-line px-2">
+      <button
+        type="button"
+        aria-label="인원 줄이기"
+        onClick={() => onChange(Math.max(min, value - 1))}
+        className="size-11 rounded-full text-lg active:bg-surface"
+      >
+        −
+      </button>
+      <span className="text-[15px] font-semibold">{value}</span>
+      <button
+        type="button"
+        aria-label="인원 늘리기"
+        onClick={() => onChange(Math.min(max, value + 1))}
+        className="size-11 rounded-full text-lg active:bg-surface"
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
+/** 화면을 덮는 하단 시트. 링크 입력과 방 선택처럼 흐름을 끊지 않아야 하는 곳에 쓴다 */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex flex-col justify-end">
+      <button
+        type="button"
+        aria-label="닫기"
+        onClick={onClose}
+        className="flex-1 bg-black/30"
+      />
+      <div className="safe-bottom mx-auto w-full max-w-[480px] rounded-t-2xl bg-background px-5 pt-3">
+        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
+        <h2 className="pb-2 text-[17px] font-bold">{title}</h2>
+        <div className="max-h-[70dvh] overflow-y-auto pb-3">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Notice({
+  tone = "muted",
+  children,
+}: {
+  tone?: "muted" | "danger";
+  children: ReactNode;
+}) {
+  const styles =
+    tone === "danger"
+      ? "border-danger/30 bg-danger/5 text-danger"
+      : "border-line bg-surface text-muted";
+  return (
+    <p className={`rounded-xl border px-4 py-3 text-[13px] leading-relaxed ${styles}`}>
+      {children}
+    </p>
+  );
+}
