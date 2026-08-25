@@ -48,9 +48,11 @@ public class RoomCandidateController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
+    // 후보에는 등록자 닉네임과 가격이 함께 담긴다. 초대 코드만 아는 사람이 볼 것이 아니다
     @GetMapping
-    public ResponseEntity<List<CandidateResponse>> list(@PathVariable String code) {
-        return ResponseEntity.ok(candidateService.list(code).stream()
+    public ResponseEntity<List<CandidateResponse>> list(@PathVariable String code,
+                                                        @CurrentUser UserIdentity identity) {
+        return ResponseEntity.ok(candidateService.list(code, identity.token()).stream()
                 .map(CandidateResponse::from).toList());
     }
 

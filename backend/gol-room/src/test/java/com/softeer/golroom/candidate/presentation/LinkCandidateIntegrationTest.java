@@ -53,6 +53,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 10. 다른 플랫폼의 같은 숙소
  * 플랫폼이 다르면 중복으로 보지 않고 카드를 따로 남긴다
+ * <p>
+ * 11. 목록 조회 권한
+ * 초대 코드를 알아도 참여하지 않았으면 후보 목록을 볼 수 없다
  */
 @DisplayName("링크 후보 등록 통합 테스트")
 @Import(FixturePageLoader.Config.class)
@@ -218,6 +221,23 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                         .cookie(other))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("NOT_REMOVABLE"));
+    }
+
+    // 후보에는 등록자 닉네임이 함께 담긴다. 참여하지 않은 사람이 목록을 보면
+    // 초대 코드만으로 남의 여행 계획과 참여자 이름을 들여다볼 수 있다
+    @Test
+    @DisplayName("시나리오 11 : 참여하지 않은 사람은 후보 목록을 볼 수 없다")
+    void scenario11_RejectListByNonMember() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        Cookie stranger = register("남남");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+
+        // when & then
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(stranger))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
     }
 
     private long registerFirstRoom(Cookie cookie, String code) throws Exception {

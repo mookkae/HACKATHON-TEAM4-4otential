@@ -54,8 +54,8 @@ public class RoomCandidateService {
                 .toList();
     }
 
-    public List<CandidateInfo> list(String code) {
-        BoardInfo board = boardService.find(code);
+    public List<CandidateInfo> list(String code, String userToken) {
+        BoardInfo board = boardService.findAsMember(code, userToken);
 
         return candidateRepository.findAllByBoardCodeOrderByIdDesc(code).stream()
                 .map(candidate -> CandidateInfo.of(candidate, board))
