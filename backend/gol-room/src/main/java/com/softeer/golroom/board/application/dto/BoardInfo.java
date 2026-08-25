@@ -18,6 +18,18 @@ public record BoardInfo(
         Set<PaymentMethod> paymentMethods,
         List<BoardMemberInfo> members
 ) {
+    public boolean hasMember(Long userId) {
+        return members.stream().anyMatch(member -> member.userId().equals(userId));
+    }
+
+    public String nicknameOf(Long userId) {
+        return members.stream()
+                .filter(member -> member.userId().equals(userId))
+                .map(BoardMemberInfo::nickname)
+                .findFirst()
+                .orElse(null);
+    }
+
     public static BoardInfo of(Board board, List<BoardMember> members) {
         return new BoardInfo(
                 board.getCode(),

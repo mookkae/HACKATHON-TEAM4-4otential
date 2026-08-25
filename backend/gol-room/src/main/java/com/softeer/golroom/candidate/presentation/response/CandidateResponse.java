@@ -1,0 +1,46 @@
+package com.softeer.golroom.candidate.presentation.response;
+
+import com.softeer.golroom.candidate.application.dto.CandidateInfo;
+import com.softeer.golroom.candidate.domain.Platform;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+
+public record CandidateResponse(
+        Long id,
+        Platform platform,
+        String stayName,
+        String roomName,
+        String address,
+        String locationDescription,
+        Double latitude,
+        Double longitude,
+        String imageUrl,
+        String linkUrl,
+        Long totalWon,
+        Long originalWon,
+        Integer discountRate,
+        String checkInText,
+        LocalTime checkInFrom,
+        String checkOutText,
+        LocalTime checkOutUntil,
+        boolean freeCancellation,
+        String cancelPolicy,
+        boolean soldOut,
+        RegistrantResponse registrant,
+        LocalDateTime registeredAt
+) {
+    public static CandidateResponse from(CandidateInfo info) {
+        return new CandidateResponse(
+                info.id(), info.platform(), info.stayName(), info.roomName(),
+                info.address(), info.locationDescription(), info.latitude(), info.longitude(),
+                info.imageUrl(), info.linkUrl(),
+                info.totalWon(), info.originalWon(), info.discountRate(),
+                info.checkInText(), info.checkInFrom(),
+                info.checkOutText(), info.checkOutUntil(),
+                info.freeCancellation(), info.cancelPolicy(), info.soldOut(),
+                new RegistrantResponse(info.registrant().userId(), info.registrant().nickname()),
+                info.registeredAt());
+    }
+
+    public record RegistrantResponse(Long userId, String nickname) {}
+}

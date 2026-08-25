@@ -19,8 +19,9 @@ public record RoomPrice(
         }
     }
 
+    // 할인이 없는 것과 0 퍼센트 할인은 다르다. 0 을 내보내면 카드에 "0% 할인" 배지가 붙는다
     public Integer discountRate() {
-        if (originalWon == null || originalWon == 0L) {
+        if (originalWon == null || originalWon.equals(totalWon)) {
             return null;
         }
         return (int) ((originalWon - totalWon) * 100 / originalWon);

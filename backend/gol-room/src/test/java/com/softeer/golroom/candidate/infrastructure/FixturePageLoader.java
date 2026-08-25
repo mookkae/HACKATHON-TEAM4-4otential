@@ -1,0 +1,57 @@
+package com.softeer.golroom.candidate.infrastructure;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ClassPathResource;
+
+// 진짜 파서를 그대로 두고 네트워크만 걷어낸다.
+// 파서까지 가짜로 만들면 정작 깨지기 쉬운 부분이 통합 테스트에서 빠진다
+public class FixturePageLoader extends HttpPageLoader {
+
+    @Override
+    public String load(URI url, Map<String, String> headers) {
+        return read(fixtureFor(url));
+    }
+
+    private String fixtureFor(URI url) {
+        String host = url.getHost();
+        String path = url.getPath();
+
+        if (host.contains("yeogi") || host.contains("goodchoice")) {
+            return "fixtures/yeogi-49688.html";
+        }
+        if (host.contains("yanolja")) {
+            return "fixtures/yanolja-3000775.html";
+        }
+        if (path.contains("StaysPdpSections")) {
+            return "fixtures/airbnb-sections.json";
+        }
+        if (path.contains("StaysPdpBookItQuery")) {
+            return "fixtures/airbnb-bookit.json";
+        }
+        return "fixtures/airbnb-1733000444010971314.html";
+    }
+
+    private String read(String path) {
+        try {
+            return new String(new ClassPathResource(path).getContentAsByteArray(),
+                    StandardCharsets.UTF_8);
+        } catch (Exception exception) {
+            throw new IllegalStateException("픽스처를 읽지 못했습니다: " + path, exception);
+        }
+    }
+
+    @TestConfiguration
+    public static class Config {
+
+        @Bean
+        @Primary
+        public FixturePageLoader fixturePageLoader() {
+            return new FixturePageLoader();
+        }
+    }
+}

@@ -83,16 +83,24 @@ public class BoardService {
         }
     }
 
+    // 후보 등록·삭제도 참여자만 할 수 있어 같은 검사가 candidate 도메인에서 다시 필요하다.
+    // BoardMember 를 밖으로 내보내지 않고 여기서 판정한 뒤 BoardInfo 만 돌려준다
+    public BoardInfo findAsMember(String code, String userToken) {
+        Board board = findByCode(code);
+        User user = userService.getByToken(userToken);
+        BoardInfo info = info(board);
+
+        if (!info.hasMember(user.getId())) {
+            throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
+        }
+        return info;
+    }
+
     @Transactional
     public BoardInfo changePaymentMethods(String code, String userToken,
                                           Collection<PaymentMethod> methods) {
+        findAsMember(code, userToken);
         Board board = findByCode(code);
-
-        User user = userService.getByToken(userToken);
-
-        if (!boardMemberRepository.existsByBoardAndUser(board, user)) {
-            throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
-        }
 
         board.changePaymentMethods(methods);
         return info(board);

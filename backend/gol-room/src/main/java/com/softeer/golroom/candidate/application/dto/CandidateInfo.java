@@ -1,0 +1,63 @@
+package com.softeer.golroom.candidate.application.dto;
+
+import com.softeer.golroom.board.application.dto.BoardInfo;
+import com.softeer.golroom.candidate.domain.Platform;
+import com.softeer.golroom.candidate.domain.RoomCandidate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+
+public record CandidateInfo(
+        Long id,
+        Platform platform,
+        String stayName,
+        String roomName,
+        String address,
+        String locationDescription,
+        Double latitude,
+        Double longitude,
+        String imageUrl,
+        String linkUrl,
+        Long totalWon,
+        Long originalWon,
+        Integer discountRate,
+        String checkInText,
+        LocalTime checkInFrom,
+        String checkOutText,
+        LocalTime checkOutUntil,
+        boolean freeCancellation,
+        String cancelPolicy,
+        boolean soldOut,
+        RegistrantInfo registrant,
+        LocalDateTime registeredAt
+) {
+    // 카드에 뜨는 것은 id 가 아니라 "최화진" 이고, 닉네임은 골룸방마다 다르다
+    public static CandidateInfo of(RoomCandidate candidate, BoardInfo board) {
+        Long registrantId = candidate.getRegistrantId();
+
+        return new CandidateInfo(
+                candidate.getId(),
+                candidate.getPlatform(),
+                candidate.getStayName(),
+                candidate.getRoomName(),
+                candidate.getAddress(),
+                candidate.getLocationDescription(),
+                candidate.getLatitude(),
+                candidate.getLongitude(),
+                candidate.getImageUrl(),
+                candidate.getLinkUrl(),
+                candidate.getPrice() == null ? null : candidate.getPrice().totalWon(),
+                candidate.getPrice() == null ? null : candidate.getPrice().originalWon(),
+                candidate.getPrice() == null ? null : candidate.getPrice().discountRate(),
+                candidate.getCheckInOut().checkInText(),
+                candidate.getCheckInOut().checkInFrom(),
+                candidate.getCheckInOut().checkOutText(),
+                candidate.getCheckInOut().checkOutUntil(),
+                candidate.getCancellationPolicy().free(),
+                candidate.getCancellationPolicy().displayText(),
+                candidate.isSoldOut(),
+                new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
+                candidate.getCreatedAt());
+    }
+
+    public record RegistrantInfo(Long userId, String nickname) {}
+}
