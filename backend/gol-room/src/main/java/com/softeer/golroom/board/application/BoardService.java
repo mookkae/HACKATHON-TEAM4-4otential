@@ -1,0 +1,129 @@
+package com.softeer.golroom.board.application;
+
+import com.softeer.golroom.board.application.dto.BoardCreateCommand;
+import com.softeer.golroom.board.application.dto.BoardInfo;
+import com.softeer.golroom.board.application.dto.BoardSummaryInfo;
+import com.softeer.golroom.board.domain.*;
+import com.softeer.golroom.board.exception.BoardErrorCode;
+import com.softeer.golroom.common.exception.BusinessException;
+import com.softeer.golroom.user.application.UserService;
+import com.softeer.golroom.user.domain.User;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class BoardService {
+
+    // 32의 12제곱 공간이라 충돌이 거의 없지만 확률이 0 은 아니다
+    private static final int CODE_ATTEMPTS = 5;
+
+    private final BoardRepository boardRepository;
+    private final BoardMemberRepository boardMemberRepository;
+    private final UserService userService;
+
+    @Transactional
+    public BoardInfo create(String userToken, BoardCreateCommand command) {
+        User owner = userService.getByToken(userToken);
+
+        Board board = boardRepository.save(Board.of(
+                issueCode(), command.name(),
+                command.startDate(), command.endDate(), command.headcount(), owner));
+
+        // 만든 사람이 참여자 목록에 없으면 방을 만들자마자 참여자가 0 명으로 보인다
+        boardMemberRepository.save(BoardMember.of(board, owner, owner.getNickname()));
+        return info(board);
+    }
+
+    public BoardInfo find(String code) {
+        return info(findByCode(code));
+    }
+
+    // 초대 링크를 두 번 눌러도 실패로 끝나지 않는다
+    // 이미 참여한 사람은 인원 상한을 다시 세지 않는다. 자기 자리를 자기가 막게 된다
+    @Transactional
+    public BoardInfo join(String code, String userToken, String nickname) {
+        Board board = findByCode(code);
+        User user = userService.getByToken(userToken);
+        String resolved = nickname == null || nickname.isBlank() ? user.getNickname() : nickname;
+
+        Optional<BoardMember> joined = boardMemberRepository.findByBoardAndUser(board, user);
+        if (joined.isPresent()) {
+            rename(board, joined.get(), resolved);
+            return info(board);
+        }
+
+        if (boardMemberRepository.countByBoard(board) >= board.getHeadcount()) {
+            throw new BusinessException(BoardErrorCode.HEADCOUNT_EXCEEDED);
+        }
+        ensureNicknameFree(board, resolved);
+        boardMemberRepository.save(BoardMember.of(board, user, resolved));
+        return info(board);
+    }
+
+    // 방마다 정하는 이름이므로 다시 들어와 고칠 수 있어야 한다
+    private void rename(Board board, BoardMember member, String nickname) {
+        if (nickname.equals(member.getNickname())) {
+            return;
+        }
+        ensureNicknameFree(board, nickname);
+        member.changeNickname(nickname);
+    }
+
+    // 후보 카드에 등록자 닉네임만 뜨므로 같은 닉네임이 둘이면 누가 올렸는지 구분되지 않는다
+    private void ensureNicknameFree(Board board, String nickname) {
+        if (boardMemberRepository.existsByBoardAndNickname(board, nickname)) {
+            throw new BusinessException(BoardErrorCode.DUPLICATE_NICKNAME);
+        }
+    }
+
+    @Transactional
+    public BoardInfo changePaymentMethods(String code, String userToken,
+                                          Collection<PaymentMethod> methods) {
+        Board board = findByCode(code);
+
+        User user = userService.getByToken(userToken);
+
+        if (!boardMemberRepository.existsByBoardAndUser(board, user)) {
+            throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
+        }
+
+        board.changePaymentMethods(methods);
+        return info(board);
+    }
+
+    public List<BoardSummaryInfo> joinedBy(String userToken) {
+        User user = userService.getByToken(userToken);
+
+        return boardMemberRepository.findAllByUserOrderByIdDesc(user).stream()
+                .map(BoardMember::getBoard)
+                .map(BoardSummaryInfo::from)
+                .toList();
+    }
+
+    private Board findByCode(String code) {
+        return boardRepository.findByCode(code)
+                .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
+    }
+
+    private BoardInfo info(Board board) {
+        return BoardInfo.of(board, boardMemberRepository.findAllByBoardOrderByIdAsc(board));
+    }
+
+    private InviteCode issueCode() {
+        for (int attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
+            InviteCode code = InviteCode.issue();
+            if (!boardRepository.existsByCode(code.value())) {
+                return code;
+            }
+        }
+        // 다섯 번을 연달아 부딪히면 난수원이 고장난 것이므로 조용히 넘기지 않는다
+        throw new IllegalStateException("초대 코드를 발급하지 못했습니다.");
+    }
+}
