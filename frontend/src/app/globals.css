@@ -5,14 +5,27 @@
  * 다크 모드를 켜둔 참여자 폰에서 색이 뒤집히면 같은 화면을 보고 이야기할 수 없다.
  */
 :root {
+  /*
+   * Figma 스플래시에서 읽은 보라 계열이다.
+   */
+  --brand: #7b6be0;
+  --brand-deep: #6255c9;
+  --brand-soft: #eeebfb;
+  --brand-field: #e0dcf3;
+  /* 캐릭터 얼굴에 쓰는 두 색. 눈은 남색, 볼은 분홍이다 */
+  --brand-ink: #2c2c4f;
+  --brand-blush: #f0c8dc;
+
   --background: #ffffff;
   --foreground: #17171a;
   --muted: #8a8a92;
   --line: #e8e8ec;
   --surface: #f7f7f9;
-  --accent: #17171a;
+  /* 주요 동작의 색. 브랜드 보라와 같은 값이라 한쪽만 고쳐도 어긋나지 않게 참조로 둔다 */
+  --accent: var(--brand);
   --danger: #c2410c;
   --ok: #16a34a;
+
 }
 
 @theme inline {
@@ -24,6 +37,12 @@
   --color-accent: var(--accent);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
+  --color-brand: var(--brand);
+  --color-brand-deep: var(--brand-deep);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-field: var(--brand-field);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-blush: var(--brand-blush);
   --font-sans: var(--font-geist-sans);
 }
 

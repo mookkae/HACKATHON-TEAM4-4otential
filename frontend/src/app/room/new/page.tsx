@@ -8,18 +8,21 @@ import {
   Button,
   Dock,
   Field,
+  Notice,
   Screen,
   Stepper,
   TextInput,
 } from "@/components/ui";
 import { useDateFromToday } from "@/lib/client";
-import { createBoard, useStore } from "@/lib/store";
+import { createBoard, useMe } from "@/lib/store";
 
 export default function NewBoardPage() {
   const router = useRouter();
-  const { me } = useStore();
+  const { me, loading: meLoading } = useMe();
   const [name, setName] = useState("");
   const [headcount, setHeadcount] = useState(3);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   /* 서버에는 오늘이 없으므로 기본 날짜는 클라이언트 스냅샷으로 읽고, 사용자가 고르면 그 값이 이긴다 */
   const [pickedStart, setPickedStart] = useState<string | null>(null);
@@ -32,16 +35,27 @@ export default function NewBoardPage() {
   const valid =
     name.trim().length > 0 && startDate !== "" && endDate > startDate;
 
-  const submit = () => {
-    if (!valid || !me) return;
-    const board = createBoard({
-      name: name.trim(),
-      startDate,
-      endDate,
-      headcount,
-    });
-    /* Figma 흐름: 방을 만든 뒤 결제 수단을 고르고 그다음 초대 화면으로 간다 */
-    router.replace(`/room/${board.code}/payment?next=invite`);
+  const submit = async () => {
+    if (!valid || !me || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      const board = await createBoard({
+        name: name.trim(),
+        startDate,
+        endDate,
+        headcount,
+      });
+      /* Figma 흐름: 방을 만든 뒤 결제 수단을 고르고 그다음 초대 화면으로 간다 */
+      router.replace(`/room/${board.code}/payment?next=invite`);
+    } catch (createError) {
+      setError(
+        createError instanceof Error
+          ? createError.message
+          : "골룸방을 만들지 못했어요",
+      );
+      setPending(false);
+    }
   };
 
   return (
@@ -56,7 +70,7 @@ export default function NewBoardPage() {
             value={name}
             onChange={setName}
             placeholder="예: 경주 여행팟"
-            maxLength={10}
+            maxLength={20}
           />
         </Field>
 
@@ -83,17 +97,27 @@ export default function NewBoardPage() {
           </div>
         </Field>
 
+        {/* 서버가 최대 8명까지만 받는다 */}
         <Field
           label="방 인원수"
           hint="선택하신 인원을 받을 수 있는 숙소만 비교에 올려요"
         >
           <Stepper value={headcount} onChange={setHeadcount} />
         </Field>
+
+        {error ? (
+          <div className="pt-3">
+            <Notice tone="danger">{error}</Notice>
+          </div>
+        ) : null}
       </Body>
 
       <Dock>
-        <Button disabled={!valid} onClick={submit}>
-          다음
+        <Button
+          disabled={!valid || pending || meLoading || !me}
+          onClick={() => void submit()}
+        >
+          {pending ? "만드는 중…" : "다음"}
         </Button>
       </Dock>
     </Screen>

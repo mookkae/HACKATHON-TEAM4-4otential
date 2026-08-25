@@ -2,88 +2,117 @@
 
 import { useRouter } from "next/navigation";
 import { use, useState } from "react";
-import { AppBar, Body, Button, Chip, Dock, Screen } from "@/components/ui";
-import { commonPaymentMethods, updatePaymentMethods, useStore } from "@/lib/store";
+import {
+  AppBar,
+  Body,
+  Button,
+  Chip,
+  Dock,
+  Notice,
+  Screen,
+} from "@/components/ui";
+import { changePaymentMethods, useBoard } from "@/lib/store";
 import { PAYMENT_GROUPS, PAYMENT_LABEL, type PaymentMethod } from "@/lib/types";
 
+/*
+ * 결제수단은 참여자별이 아니라 골룸방 하나에 붙는다.
+ * 골룸장이 먼저 정해두고 골룸원이 이어서 고치는 방식이라, 화면도 "내 것"이 아니라 "이 방의 것"이다.
+ */
 export default function PaymentPage({
   params,
   searchParams,
-}: PageProps<'/room/[code]/payment'>) {
+}: PageProps<"/room/[code]/payment">) {
   const { code } = use(params);
   /* 방을 막 만든 골룸장은 결제수단을 고른 뒤 초대 화면으로 이어진다 */
   const { next } = use(searchParams);
   const router = useRouter();
-  const { me, boards } = useStore();
-  const board = boards[code];
-  const [selected, setSelected] = useState<PaymentMethod[]>(
-    me?.paymentMethods ?? [],
-  );
+  const { board, loading } = useBoard(code);
+  const [selected, setSelected] = useState<PaymentMethod[] | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const shared = board ? commonPaymentMethods(board) : [];
+  /* 사용자가 아직 손대지 않았으면 서버 값이 그대로 보인다. 손대는 순간부터 고른 값이 이긴다 */
+  const current = selected ?? board?.paymentMethods ?? [];
 
   const toggle = (method: PaymentMethod) => {
-    setSelected((current) =>
+    setSelected(
       current.includes(method)
         ? current.filter((item) => item !== method)
         : [...current, method],
     );
   };
 
-  const done = (methods: PaymentMethod[]) => {
-    updatePaymentMethods(methods);
-    router.replace(
-      next === "invite" ? `/room/${code}/invite` : `/room/${code}`,
-    );
+  const done = async (methods: PaymentMethod[]) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await changePaymentMethods(code, methods);
+      router.replace(next === "invite" ? `/room/${code}/invite` : `/room/${code}`);
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "결제 수단을 저장하지 못했어요",
+      );
+      setPending(false);
+    }
   };
 
   return (
     <Screen>
-      <AppBar title="나의 결제 수단 선택" back={next !== "invite"} />
+      <AppBar title="골룸방 결제 수단" back={next !== "invite"} />
       <Body>
         <p className="pt-2 text-[14px] leading-relaxed text-muted">
-          내가 사용할 수 있는 결제 수단을 골라주세요. 참여자 모두가 쓸 수 있는
-          수단이 방 공동 결제 수단이 되고, 그 기준으로 최저가를 계산해요.
+          이 골룸방에서 함께 쓸 결제 수단을 골라주세요. 골룸원 누구나 이어서
+          고칠 수 있어요.
         </p>
 
-        {shared.length > 0 ? (
-          <p className="mt-3 text-[13px] text-muted">
-            지금 방 공동 결제 수단:{" "}
-            <span className="font-semibold text-foreground">
-              {shared.map((method) => PAYMENT_LABEL[method]).join(", ")}
-            </span>
-          </p>
+        {loading ? (
+          <div className="mt-6 h-24 animate-pulse rounded-2xl bg-surface" />
+        ) : (
+          PAYMENT_GROUPS.map((group) => (
+            <section key={group.label} className="pt-6">
+              <h2 className="text-[13px] font-semibold text-muted">
+                {group.label}
+              </h2>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {group.methods.map((method) => (
+                  <Chip
+                    key={method}
+                    selected={current.includes(method)}
+                    onClick={() => toggle(method)}
+                  >
+                    {PAYMENT_LABEL[method]}
+                  </Chip>
+                ))}
+              </div>
+            </section>
+          ))
+        )}
+
+        {error ? (
+          <div className="pt-4">
+            <Notice tone="danger">{error}</Notice>
+          </div>
         ) : null}
 
-        {PAYMENT_GROUPS.map((group) => (
-          <section key={group.label} className="pt-6">
-            <h2 className="text-[13px] font-semibold text-muted">
-              {group.label}
-            </h2>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {group.methods.map((method) => (
-                <Chip
-                  key={method}
-                  selected={selected.includes(method)}
-                  onClick={() => toggle(method)}
-                >
-                  {PAYMENT_LABEL[method]}
-                </Chip>
-              ))}
-            </div>
-          </section>
-        ))}
-
-        {/* 혜택 문구는 자유 텍스트라 정확도를 보장할 수 없다. 화면에서 미리 밝힌다 */}
+        {/* 결제수단별 할인 반영은 아직 없다. 기대를 만들지 않도록 미리 밝힌다 */}
         <p className="mt-8 text-[12px] leading-relaxed text-muted">
-          결제 수단을 반영한 금액은 각 숙소가 표기한 혜택 문구를 바탕으로 한
-          추정값이에요. 실제 결제 금액은 예약 페이지에서 확인해 주세요.
+          지금은 고른 결제 수단이 후보 카드 가격에 반영되지 않아요. 실제 결제
+          금액은 예약 페이지에서 확인해 주세요.
         </p>
       </Body>
 
       <Dock>
-        <Button onClick={() => done(selected)}>다음</Button>
-        <Button variant="ghost" onClick={() => done([])}>
+        <Button disabled={pending || loading} onClick={() => void done(current)}>
+          {pending ? "저장하는 중…" : "다음"}
+        </Button>
+        <Button
+          variant="ghost"
+          disabled={pending || loading}
+          onClick={() => void done([])}
+        >
           건너뛰기
         </Button>
       </Dock>

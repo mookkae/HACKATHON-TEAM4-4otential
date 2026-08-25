@@ -1,376 +1,367 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+/*
+ * 화면과 백엔드 사이의 유일한 통로다.
+ * 목 저장소이던 시절에는 모든 값이 동기라 화면이 바로 읽었지만, 이제는 서버에서 오므로
+ * 훅이 로딩과 실패를 함께 돌려준다. 화면은 그 셋을 모두 그려야 한다.
+ *
+ * 서버 후보와 이 브라우저에만 있는 직접 입력 후보를 한 목록으로 합치는 것도 여기서 한다.
+ * 화면은 둘을 구분하지 않고, 삭제할 때만 serverId 로 갈라진다.
+ */
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import * as api from "./api";
+import { ApiError } from "./api";
+import * as local from "./local";
 import type {
   Board,
   BoardEvent,
+  BoardSummary,
   Candidate,
+  Comment,
   Me,
-  ParsedProperty,
   PaymentMethod,
+  Preview,
+  ServerCandidate,
 } from "./types";
 
+/* ── 나 ─────────────────────────────────────────────── */
+
 /*
- * 백엔드가 붙기 전까지 쓰는 브라우저 저장소 기반 목 구현이다.
- * 익명 토큰 하나로 사용자를 식별하는 방식은 설계 문서 3.2 와 같고,
- * 실제 API 가 생기면 이 파일의 함수 본문만 fetch 로 바꾸면 된다.
- *
- * storage 이벤트를 구독하므로 같은 브라우저의 다른 탭에서 후보를 추가하면
- * 이 탭의 목록이 따라 갱신된다. 폴링으로 대체할 동작을 시연에서 미리 보여줄 수 있다.
+ * 익명 토큰은 쿠키에 있고 화면은 그것을 볼 수 없다.
+ * 그래서 "내가 누구인가"는 서버에 한 번 물어보고 모듈 안에 들고 다닌다 —
+ * 페이지를 옮길 때마다 다시 물으면 첫 화면이 매번 깜빡인다.
  */
+type MeState = { me: Me | null; loaded: boolean };
 
-const KEY = "golroom:v2";
+let meState: MeState = { me: null, loaded: false };
+const meListeners = new Set<() => void>();
+let mePending: Promise<void> | null = null;
 
-type State = {
-  me: Me | null;
-  boards: Record<string, Board>;
-};
+/** 서버 렌더에는 쿠키를 읽을 방법이 없다. 항상 같은 객체를 돌려줘야 무한 렌더를 피한다 */
+const SERVER_ME: MeState = { me: null, loaded: false };
 
-const EMPTY: State = { me: null, boards: {} };
-
-let cache: State = EMPTY;
-let cacheRaw: string | null = null;
-const listeners = new Set<() => void>();
-
-function read(): State {
-  if (typeof window === "undefined") return EMPTY;
-  const raw = window.localStorage.getItem(KEY);
-  if (raw === cacheRaw) return cache;
-  cacheRaw = raw;
-  cache = raw ? (JSON.parse(raw) as State) : EMPTY;
-  return cache;
+function setMe(next: MeState) {
+  meState = next;
+  meListeners.forEach((listener) => listener());
 }
 
-function write(next: State) {
-  cacheRaw = JSON.stringify(next);
-  cache = next;
-  window.localStorage.setItem(KEY, cacheRaw);
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === KEY) {
-      cacheRaw = null;
-      listener();
-    }
-  };
-  window.addEventListener("storage", onStorage);
+function subscribeMe(listener: () => void) {
+  meListeners.add(listener);
   return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
+    meListeners.delete(listener);
   };
 }
 
-/** 서버 렌더 시점에는 저장소를 읽을 수 없으므로 빈 상태를 돌려주고 마운트 후 실제 값으로 채운다 */
-export function useStore(): State {
-  return useSyncExternalStore(subscribe, read, () => EMPTY);
+async function loadMe(): Promise<void> {
+  try {
+    const user = await api.fetchMe();
+    setMe({ me: { id: user.id, nickname: user.nickname }, loaded: true });
+  } catch (error) {
+    // 쿠키가 없으면 401 이다. 처음 온 사람이라는 뜻이지 실패가 아니다
+    if (!(error instanceof ApiError)) {
+      console.error("사용자 확인 실패", error);
+    }
+    setMe({ me: null, loaded: true });
+  }
 }
 
-function uid(): string {
-  return crypto.randomUUID();
-}
-
-/** 시연장에서 불러주기 좋게 헷갈리는 글자(0, O, 1, I)를 뺀 네 자리로 만든다 */
-function newCode(existing: Record<string, Board>): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  do {
-    code = Array.from(
-      { length: 4 },
-      () => alphabet[Math.floor(Math.random() * alphabet.length)],
-    ).join("");
-  } while (existing[code]);
-  return code;
-}
-
-function event(
-  kind: BoardEvent["kind"],
-  actorName: string,
-  target: string,
-): BoardEvent {
-  return { id: uid(), kind, actorName, target, createdAt: Date.now() };
-}
-
-/** 방 공동 결제수단은 참여자 전원이 함께 쓸 수 있는 것, 곧 교집합이다 */
-export function commonPaymentMethods(board: Board): PaymentMethod[] {
-  const withChoice = board.members.filter(
-    (member) => member.paymentMethods.length > 0,
+export function useMe(): { me: Me | null; loading: boolean } {
+  const state = useSyncExternalStore(
+    subscribeMe,
+    () => meState,
+    () => SERVER_ME,
   );
-  if (withChoice.length === 0) return [];
-  return withChoice
-    .map((member) => member.paymentMethods)
-    .reduce((shared, methods) =>
-      shared.filter((method) => methods.includes(method)),
-    );
+
+  useEffect(() => {
+    if (!meState.loaded && mePending === null) {
+      mePending = loadMe().finally(() => {
+        mePending = null;
+      });
+    }
+  }, []);
+
+  return { me: state.me, loading: !state.loaded };
 }
 
-export function ensureMe(name: string): Me {
-  const state = read();
-  const me: Me = {
-    id: state.me?.id ?? uid(),
-    name,
-    paymentMethods: state.me?.paymentMethods ?? [],
-  };
-  write({ ...state, me });
+/** 이름만 받고 시작한다. 응답의 쿠키가 이후 모든 요청의 신원이 된다 */
+export async function registerMe(nickname: string): Promise<Me> {
+  const user = await api.registerUser(nickname);
+  const me = { id: user.id, nickname: user.nickname };
+  setMe({ me, loaded: true });
   return me;
 }
 
-/** 내 선택은 방 안의 참여자 정보에도 함께 반영해야 공동 결제수단을 구할 수 있다 */
-export function updatePaymentMethods(methods: PaymentMethod[]) {
-  const state = read();
-  if (!state.me) return;
-  const meId = state.me.id;
-  const boards = Object.fromEntries(
-    Object.entries(state.boards).map(([code, board]) => [
-      code,
-      {
-        ...board,
-        members: board.members.map((member) =>
-          member.id === meId ? { ...member, paymentMethods: methods } : member,
-        ),
-      },
-    ]),
-  );
-  write({ ...state, me: { ...state.me, paymentMethods: methods }, boards });
+/* ── 참여 중인 골룸방 목록 ──────────────────────────── */
+
+export function useJoinedBoards(): {
+  boards: BoardSummary[];
+  loading: boolean;
+} {
+  const { me, loading: meLoading } = useMe();
+  /* null 은 "아직 안 받았다"는 뜻이다. 로딩을 따로 두면 effect 안에서 상태를 건드리게 된다 */
+  const [loaded, setLoaded] = useState<BoardSummary[] | null>(null);
+
+  useEffect(() => {
+    if (meLoading || !me) return;
+    let alive = true;
+    api
+      .fetchJoinedBoards()
+      .then((list) => {
+        if (alive) setLoaded(list);
+      })
+      .catch(() => {
+        if (alive) setLoaded([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [me, meLoading]);
+
+  // 처음 온 사람은 참여 중인 방이 있을 수 없으므로 기다릴 것도 없다
+  if (!meLoading && !me) return { boards: [], loading: false };
+  return { boards: loaded ?? [], loading: loaded === null };
 }
 
-export function renameMe(name: string) {
-  const state = read();
-  if (!state.me) return;
-  const meId = state.me.id;
-  const boards = Object.fromEntries(
-    Object.entries(state.boards).map(([code, board]) => [
-      code,
-      {
-        ...board,
-        members: board.members.map((member) =>
-          member.id === meId ? { ...member, name } : member,
-        ),
-        candidates: board.candidates.map((candidate) =>
-          candidate.registeredById === meId
-            ? { ...candidate, registeredByName: name }
-            : candidate,
-        ),
-      },
-    ]),
-  );
-  write({ ...state, me: { ...state.me, name }, boards });
+/* ── 후보 합치기 ────────────────────────────────────── */
+
+function toCandidate(server: ServerCandidate): Candidate {
+  const id = String(server.id);
+  return { ...server, id, serverId: server.id, likedBy: local.likesOf(id) };
 }
+
+/* ── 골룸방 하나 ────────────────────────────────────── */
+
+export type BoardView = {
+  board: Board | null;
+  candidates: Candidate[];
+  events: BoardEvent[];
+  loading: boolean;
+  /** 방을 못 찾았을 때의 안내 문구 */
+  error: string | null;
+  /** 내가 이 방의 참여자인지. 후보 등록과 목록 조회가 참여자 전용이다 */
+  joined: boolean;
+  /** 등록·삭제 뒤에 목록을 다시 읽는다 */
+  reload: () => Promise<void>;
+};
+
+type BoardData = {
+  /* 어느 골룸방의 값인지 함께 담는다. 주소가 바뀌면 이 값이 낡았다는 것을 렌더가 바로 안다 */
+  code: string;
+  board: Board | null;
+  server: ServerCandidate[];
+  error: string | null;
+};
+
+/*
+ * 상태를 건드리지 않는 순수 읽기다.
+ * 호출한 쪽이 결과를 받아 넣으므로, effect 안에서 상태를 동기로 바꾸는 일이 생기지 않는다.
+ */
+async function fetchBoardData(code: string): Promise<BoardData> {
+  let board: Board | null = null;
+  let error: string | null = null;
+  let server: ServerCandidate[] = [];
+
+  try {
+    board = await api.fetchBoard(code);
+  } catch (fetchError) {
+    error =
+      fetchError instanceof ApiError
+        ? fetchError.message
+        : "골룸방을 불러오지 못했어요";
+  }
+
+  /*
+   * 후보 목록은 참여자만 볼 수 있다. 아직 참여하지 않은 사람이 초대 링크로 들어오는 것이
+   * 정상 흐름이므로, 여기서 403 이 나도 방 화면 자체는 막지 않는다.
+   */
+  if (board !== null) {
+    try {
+      server = await api.fetchCandidates(code);
+    } catch {
+      server = [];
+    }
+  }
+
+  return { code, board, server, error };
+}
+
+export function useBoard(code: string): BoardView {
+  const [data, setData] = useState<BoardData | null>(null);
+  const { me, loading: meLoading } = useMe();
+
+  // 좋아요와 직접 입력 후보는 브라우저 저장소에 있어, 다른 탭에서 바뀌면 여기도 따라 갱신된다
+  const localState = useSyncExternalStore(
+    local.subscribeLocal,
+    local.readLocal,
+    local.localEmptyState,
+  );
+
+  useEffect(() => {
+    if (meLoading) return;
+    let alive = true;
+    fetchBoardData(code).then((next) => {
+      if (alive) setData(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [code, meLoading, me]);
+
+  /* 등록·삭제 뒤에 목록을 다시 읽는다. 화면 이벤트에서만 불린다 */
+  const reload = useCallback(async () => {
+    setData(await fetchBoardData(code));
+  }, [code]);
+
+  /* 주소가 바뀐 직후에는 이전 골룸방의 값이 남아 있다. 그것을 그리면 잠깐 남의 방이 보인다 */
+  const fresh = data !== null && data.code === code;
+  const board = fresh ? data.board : null;
+  const server = fresh ? data.server : [];
+
+  const candidates: Candidate[] = [
+    ...server.map(toCandidate),
+    ...(localState.manual[code] ?? []).map((candidate) => ({
+      ...candidate,
+      likedBy: localState.likes[candidate.id] ?? [],
+    })),
+  ];
+
+  return {
+    board,
+    candidates,
+    events: localState.events[code] ?? [],
+    loading: !fresh,
+    error: fresh ? data.error : null,
+    joined:
+      me !== null &&
+      (board?.members.some((member) => member.userId === me.id) ?? false),
+    reload,
+  };
+}
+
+/* ── 골룸방 만들기와 참여 ───────────────────────────── */
 
 export function createBoard(input: {
   name: string;
   startDate: string;
   endDate: string;
   headcount: number;
-}): Board {
-  const state = read();
-  if (!state.me) throw new Error("이름을 먼저 입력해야 한다");
-  const code = newCode(state.boards);
-  const board: Board = {
-    code,
-    name: input.name,
-    startDate: input.startDate,
-    endDate: input.endDate,
-    headcount: input.headcount,
-    ownerId: state.me.id,
-    members: [
-      {
-        id: state.me.id,
-        name: state.me.name,
-        joinedAt: Date.now(),
-        paymentMethods: state.me.paymentMethods,
-      },
-    ],
-    candidates: [],
-    events: [],
-    createdAt: Date.now(),
-  };
-  write({ ...state, boards: { ...state.boards, [code]: board } });
+}): Promise<Board> {
+  return api.createBoard(input);
+}
+
+export async function joinBoard(
+  code: string,
+  nickname: string,
+): Promise<Board> {
+  const board = await api.joinBoard(code, nickname);
+  local.pushEvent(code, "MEMBER_JOINED", nickname, board.name);
   return board;
 }
 
-export function joinBoard(code: string, name: string) {
-  const state = read();
-  const board = state.boards[code];
-  if (!board) throw new Error("없는 골룸방이다");
-  const me = ensureMe(name);
-  const next = read();
-  const already = board.members.some((member) => member.id === me.id);
-  const members = already
-    ? board.members.map((member) =>
-        member.id === me.id ? { ...member, name } : member,
-      )
-    : [
-        ...board.members,
-        {
-          id: me.id,
-          name,
-          joinedAt: Date.now(),
-          paymentMethods: me.paymentMethods,
-        },
-      ];
-  const events = already
-    ? board.events
-    : [event("MEMBER_JOINED", name, board.name), ...board.events];
-  write({
-    ...next,
-    boards: { ...next.boards, [code]: { ...board, members, events } },
-  });
+/** 결제수단은 골룸방 하나에 붙는다. 참여자별 선택을 교집합 내던 목과 다른 모델이다 */
+export function changePaymentMethods(
+  code: string,
+  methods: PaymentMethod[],
+): Promise<Board> {
+  return api.changePaymentMethods(code, methods);
 }
 
-export function addCandidates(
+/* ── 후보 ───────────────────────────────────────────── */
+
+/** 방 목록만 돌려준다. 저장은 아직 일어나지 않는다 */
+export async function previewLink(code: string, url: string): Promise<Preview> {
+  const preview = await api.previewCandidates(code, url);
+  return { ...preview, sourceUrl: url };
+}
+
+/** 고른 방마다 카드 한 장. 서버가 외부 페이지를 다시 읽으므로 몇 초 걸린다 */
+export async function registerCandidates(
   code: string,
-  parsed: ParsedProperty,
+  preview: Preview,
   roomIds: string[],
-) {
-  const state = read();
-  const board = state.boards[code];
-  const me = state.me;
-  if (!board || !me) return;
-  const now = Date.now();
-  const added: Candidate[] = parsed.rooms
-    .filter((room) => roomIds.includes(room.id))
-    .map((room) => ({
-      id: uid(),
-      platform: parsed.platform,
-      sourceUrl: parsed.sourceUrl,
-      propertyName: parsed.propertyName,
-      area: parsed.area,
-      room,
-      registeredById: me.id,
-      registeredByName: me.name,
-      fetchedAt: now,
-      likedBy: [],
-      comments: [],
-    }));
-  if (added.length === 0) return;
-  write({
-    ...state,
-    boards: {
-      ...state.boards,
-      [code]: {
-        ...board,
-        candidates: [...added, ...board.candidates],
-        events: [
-          event("CANDIDATE_ADDED", me.name, parsed.propertyName),
-          ...board.events,
-        ],
-      },
-    },
-  });
+  actorName: string,
+): Promise<Candidate[]> {
+  const created = await api.registerCandidates(code, preview.sourceUrl, roomIds);
+  local.pushEvent(code, "CANDIDATE_ADDED", actorName, preview.stayName);
+  return created.map(toCandidate);
 }
 
-export function removeCandidate(code: string, candidateId: string) {
-  const state = read();
-  const board = state.boards[code];
-  if (!board) return;
-  write({
-    ...state,
-    boards: {
-      ...state.boards,
-      [code]: {
-        ...board,
-        candidates: board.candidates.filter(
-          (candidate) => candidate.id !== candidateId,
-        ),
-      },
-    },
-  });
-}
-
-function mapCandidate(
-  state: State,
+/** 직접 입력 후보는 서버에 경로가 없어 이 브라우저에만 쌓인다 */
+export function addManualCandidate(
   code: string,
-  candidateId: string,
-  change: (candidate: Candidate) => Candidate,
-  events?: BoardEvent[],
+  input: { stayName: string; roomName: string; totalWon: number; url: string },
+  me: Me,
 ) {
-  const board = state.boards[code];
-  if (!board) return;
-  write({
-    ...state,
-    boards: {
-      ...state.boards,
-      [code]: {
-        ...board,
-        candidates: board.candidates.map((candidate) =>
-          candidate.id === candidateId ? change(candidate) : candidate,
-        ),
-        events: events ?? board.events,
-      },
-    },
-  });
+  const candidate: Candidate = {
+    id: `manual:${crypto.randomUUID()}`,
+    serverId: null,
+    platform: "MANUAL",
+    stayName: input.stayName,
+    roomName: input.roomName,
+    address: null,
+    locationDescription: null,
+    latitude: null,
+    longitude: null,
+    imageUrl: null,
+    linkUrl: input.url,
+    totalWon: input.totalWon,
+    originalWon: null,
+    discountRate: null,
+    checkInText: null,
+    checkInFrom: null,
+    checkOutText: null,
+    checkOutUntil: null,
+    freeCancellation: false,
+    cancelPolicy: "직접 확인 필요",
+    soldOut: false,
+    registrant: { userId: me.id, nickname: me.nickname },
+    registeredAt: new Date().toISOString(),
+    likedBy: [],
+  };
+  local.addManualCandidate(code, candidate);
+  local.pushEvent(code, "CANDIDATE_ADDED", me.nickname, input.stayName);
 }
 
-export function toggleLike(code: string, candidateId: string) {
-  const state = read();
-  const meId = state.me?.id;
-  if (!meId) return;
-  mapCandidate(state, code, candidateId, (candidate) => ({
-    ...candidate,
-    likedBy: candidate.likedBy.includes(meId)
-      ? candidate.likedBy.filter((id) => id !== meId)
-      : [...candidate.likedBy, meId],
-  }));
+export async function removeCandidate(code: string, candidate: Candidate) {
+  if (candidate.serverId === null) {
+    local.removeManualCandidate(code, candidate.id);
+    return;
+  }
+  await api.removeCandidate(code, candidate.serverId);
 }
 
-export function addComment(code: string, candidateId: string, text: string) {
-  const state = read();
-  const me = state.me;
-  const board = state.boards[code];
-  if (!me || !board) return;
-  const target = board.candidates.find(
-    (candidate) => candidate.id === candidateId,
+export function toggleLike(candidateId: string, userId: number) {
+  local.toggleLike(candidateId, userId);
+}
+
+/* ── 댓글 ───────────────────────────────────────────── */
+
+/*
+ * 서버에 댓글 API 가 있지만 후보 도메인과 아직 이어지지 않았다(#39).
+ * 이어지기 전까지는 이 브라우저에만 쌓이고, 다른 참여자에게는 보이지 않는다.
+ */
+export function useComments(candidateId: string): Comment[] {
+  const state = useSyncExternalStore(
+    local.subscribeLocal,
+    local.readLocal,
+    local.localEmptyState,
   );
-  mapCandidate(
-    state,
-    code,
-    candidateId,
-    (candidate) => ({
-      ...candidate,
-      comments: [
-        ...candidate.comments,
-        {
-          id: uid(),
-          authorId: me.id,
-          authorName: me.name,
-          text,
-          createdAt: Date.now(),
-        },
-      ],
-    }),
-    [
-      event("COMMENT_ADDED", me.name, target?.propertyName ?? ""),
-      ...board.events,
-    ],
-  );
+  return state.comments[candidateId] ?? [];
+}
+
+export function addComment(candidateId: string, me: Me, text: string) {
+  local.addComment(candidateId, me, text);
 }
 
 export function updateComment(
-  code: string,
   candidateId: string,
   commentId: string,
   text: string,
 ) {
-  const state = read();
-  mapCandidate(state, code, candidateId, (candidate) => ({
-    ...candidate,
-    comments: candidate.comments.map((comment) =>
-      comment.id === commentId ? { ...comment, text } : comment,
-    ),
-  }));
+  local.updateComment(candidateId, commentId, text);
 }
 
-export function removeComment(
-  code: string,
-  candidateId: string,
-  commentId: string,
-) {
-  const state = read();
-  mapCandidate(state, code, candidateId, (candidate) => ({
-    ...candidate,
-    comments: candidate.comments.filter((comment) => comment.id !== commentId),
-  }));
+export function removeComment(candidateId: string, commentId: string) {
+  local.removeComment(candidateId, commentId);
 }

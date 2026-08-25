@@ -5,13 +5,14 @@ import { use, useState } from "react";
 import { QrCode } from "@/components/QrCode";
 import { AppBar, Body, Button, Dock, Screen } from "@/components/ui";
 import { useOrigin } from "@/lib/client";
-import { useStore } from "@/lib/store";
+import { useBoard } from "@/lib/store";
 
-export default function InvitePage({ params }: PageProps<'/room/[code]/invite'>) {
+export default function InvitePage({
+  params,
+}: PageProps<"/room/[code]/invite">) {
   const { code } = use(params);
   const router = useRouter();
-  const { boards } = useStore();
-  const board = boards[code];
+  const { board } = useBoard(code);
   const origin = useOrigin();
   const [copied, setCopied] = useState(false);
 
@@ -57,7 +58,10 @@ export default function InvitePage({ params }: PageProps<'/room/[code]/invite'>)
           </div>
 
           <p className="text-center text-[13px] text-muted">
-            초대코드 <span className="font-bold text-foreground">{code}</span>
+            초대코드{" "}
+            <span className="font-bold tracking-wider text-foreground">
+              {code}
+            </span>
           </p>
         </div>
       </Body>

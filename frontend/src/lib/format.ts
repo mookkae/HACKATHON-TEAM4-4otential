@@ -1,11 +1,6 @@
-import type {
-  Availability,
-  Cancellation,
-  Price,
-  Refundable,
-} from "./types";
+import type { Candidate, PreviewRoom } from "./types";
 
-/** 여행 일정에서 숙박 일수를 구한다. 총액 환산의 기준이 된다 */
+/** 여행 일정에서 숙박 일수를 구한다. 서버가 nights 를 주지 않는 화면에서만 쓴다 */
 export function nightsBetween(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00`);
   const end = new Date(`${endDate}T00:00:00`);
@@ -15,58 +10,51 @@ export function nightsBetween(startDate: string, endDate: string): number {
   return diff > 0 ? diff : 1;
 }
 
-/**
- * 표시가를 그대로 나열하면 1박 표기와 총액 표기가 섞여 비교가 성립하지 않는다.
- * 비교에 쓰는 값은 항상 이 함수를 통과시킨다.
- */
-export function totalKrw(price: Price, nights: number): number {
-  const perStay =
-    price.basis === "PER_NIGHT" ? price.final * nights : price.final;
-  if (price.currency === "KRW") return Math.round(perStay);
-  return Math.round(perStay * (price.fxRate ?? 1));
-}
-
 export function formatKrw(value: number): string {
   return `${value.toLocaleString("ko-KR")}원`;
 }
 
-/** 카드에 가격만 쓰면 사용자가 잘못된 비교를 한다. 무엇이 포함된 값인지 함께 적는다 */
-export function priceBasisLabel(price: Price): string {
-  const parts: string[] = [];
-  parts.push(price.basis === "PER_NIGHT" ? "1박 기준" : "총액");
-  parts.push(price.taxIncluded ? "세금 포함" : "세금 별도");
-  parts.push(price.feesIncluded ? "수수료 포함" : "수수료 별도");
-  if (price.currency !== "KRW") parts.push(`${price.currency} 환산`);
-  return parts.join(" · ");
-}
-
-const REFUNDABLE_LABEL: Record<Refundable, string> = {
-  FREE: "무료 취소",
-  PARTIAL: "부분 환불",
-  NO: "환불 불가",
-  UNKNOWN: "취소 조건 확인 필요",
-};
-
-export function cancellationLabel(cancellation: Cancellation): string {
-  return REFUNDABLE_LABEL[cancellation.refundable];
-}
-
-export function isBlocked(availability: Availability): boolean {
-  return availability.status !== "AVAILABLE";
-}
-
-/**
- * 결제수단 반영 금액은 추정값이다. 혜택 문구가 자유 텍스트라 정확도를 보장할 수 없어
- * 단순 차감까지만 하고, 원문은 카드에 그대로 노출한다.
+/*
+ * 서버의 totalWon 은 이미 골룸방 날짜로 조회한 총액이다. 화면이 박 수를 다시 곱하면 안 된다.
+ * 값이 비어 있으면 파싱 실패가 아니라 그 날짜에 예약이 불가능하다는 뜻이라, 0 원으로 그리지 않는다.
  */
-export function estimateWithBenefits(
-  total: number,
-  benefits: { type: "POINT" | "DISCOUNT"; value: number }[],
-  enabled: boolean,
-): { amount: number; discounted: number } {
-  if (!enabled) return { amount: total, discounted: 0 };
-  const discounted = benefits.reduce((sum, benefit) => sum + benefit.value, 0);
-  return { amount: Math.max(total - discounted, 0), discounted };
+export function priceLabel(price: number | null): string | null {
+  return price === null ? null : formatKrw(price);
+}
+
+/** 예약할 수 없는 방. 가격이 없는 경우와 품절 표시가 붙은 경우 둘 다 포함한다 */
+export function isBlocked(room: {
+  totalWon: number | null;
+  soldOut: boolean;
+}): boolean {
+  return room.soldOut || room.totalWon === null;
+}
+
+/*
+ * 취소정책 문구는 야놀자만 원문이 없어 서버가 무료취소 여부에서 만들어 준다.
+ * 그래도 비어 오는 경우가 있어 화면에서 한 번 더 받는다 — 빈 줄은 "취소 불가"처럼 읽힌다.
+ */
+export function cancelLabel(room: {
+  cancelPolicy: string | null;
+  /** 미리보기 응답에는 없는 값이다. 후보 카드에만 실려 온다 */
+  freeCancellation?: boolean;
+}): string {
+  if (room.cancelPolicy && room.cancelPolicy.trim().length > 0) {
+    return room.cancelPolicy;
+  }
+  return room.freeCancellation ? "무료취소 가능" : "무료취소 불가";
+}
+
+/** 체크인/아웃 줄. 둘 중 하나만 와도 그 값만 보여준다 */
+export function stayTimeLabel(room: {
+  checkInText: string | null;
+  checkOutText: string | null;
+}): string | null {
+  const parts = [
+    room.checkInText ? `체크인 ${room.checkInText}` : null,
+    room.checkOutText ? `체크아웃 ${room.checkOutText}` : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length > 0 ? parts.join(" · ") : null;
 }
 
 export function formatRange(startDate: string, endDate: string): string {
@@ -74,4 +62,21 @@ export function formatRange(startDate: string, endDate: string): string {
   const end = new Date(`${endDate}T00:00:00`);
   const format = (date: Date) => `${date.getMonth() + 1}월 ${date.getDate()}일`;
   return `${format(start)} – ${format(end)}`;
+}
+
+/** Figma 카드의 "최화진 등록 · 방금 전" 자리 */
+export function formatSince(isoDateTime: string): string {
+  const then = new Date(isoDateTime).getTime();
+  if (Number.isNaN(then)) return "";
+  const minutes = Math.floor((Date.now() - then) / 60000);
+  if (minutes < 1) return "방금 전";
+  if (minutes < 60) return `${minutes}분 전`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}시간 전`;
+  return `${Math.floor(hours / 24)}일 전`;
+}
+
+/** 목록 정렬에 쓰는 비교 기준. 예약 불가한 방은 가격이 없어 항상 뒤로 보낸다 */
+export function priceForSort(room: Candidate | PreviewRoom): number {
+  return room.totalWon ?? Number.MAX_SAFE_INTEGER;
 }

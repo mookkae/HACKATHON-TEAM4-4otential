@@ -13,20 +13,34 @@ import {
   TextInput,
 } from "@/components/ui";
 import { formatRange } from "@/lib/format";
-import { joinBoard, useStore } from "@/lib/store";
+import { joinBoard, registerMe, useBoard, useMe } from "@/lib/store";
 
-export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
+export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
   const { code } = use(params);
   const router = useRouter();
-  const { me, boards } = useStore();
-  const board = boards[code];
-  const [name, setName] = useState(me?.name ?? "");
+  const { me, loading: meLoading } = useMe();
+  const { board, loading, error } = useBoard(code);
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
 
-  /*
-   * 목 저장소는 브라우저마다 따로 존재한다.
-   * 백엔드가 붙기 전에는 다른 기기에서 초대 링크를 열어도 방을 찾을 수 없다.
-   * 시연에서 헷갈리지 않도록 이유를 그대로 적는다.
-   */
+  /* 초대 링크는 이름을 정하기 전에 열릴 수 있다. 그때는 이 화면에서 이름부터 받는다 */
+  const nickname = name.trim().length > 0 ? name.trim() : (me?.nickname ?? "");
+
+  if (loading || meLoading) {
+    return (
+      <Screen>
+        <AppBar title="골룸방 참여" back />
+        <Body>
+          <div className="space-y-3 pt-8">
+            <div className="h-7 w-1/2 animate-pulse rounded-lg bg-surface" />
+            <div className="h-5 w-1/3 animate-pulse rounded-lg bg-surface" />
+          </div>
+        </Body>
+      </Screen>
+    );
+  }
+
   if (!board) {
     return (
       <Screen>
@@ -34,8 +48,7 @@ export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
         <Body>
           <div className="pt-10">
             <Notice tone="danger">
-              초대코드 {code} 에 해당하는 골룸방을 이 기기에서 찾을 수 없어요.
-              지금은 목 데이터 단계라 방을 만든 브라우저에서만 참여할 수 있어요.
+              {error ?? `초대코드 ${code} 에 해당하는 골룸방을 찾을 수 없어요.`}
             </Notice>
           </div>
         </Body>
@@ -48,9 +61,21 @@ export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
     );
   }
 
-  const submit = () => {
-    joinBoard(code, name.trim());
-    router.replace(`/room/${code}/payment`);
+  const submit = async () => {
+    if (pending || nickname.length === 0) return;
+    setPending(true);
+    setFailure(null);
+    try {
+      // 초대 링크로 바로 들어온 사람은 아직 신원이 없다. 먼저 만들고 참여시킨다
+      if (!me) await registerMe(nickname);
+      await joinBoard(code, nickname);
+      router.replace(`/room/${code}/payment`);
+    } catch (joinError) {
+      setFailure(
+        joinError instanceof Error ? joinError.message : "참여하지 못했어요",
+      );
+      setPending(false);
+    }
   };
 
   return (
@@ -62,14 +87,16 @@ export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
           {formatRange(board.startDate, board.endDate)} · {board.headcount}명
         </p>
 
-        <Field label="닉네임 입력">
+        <Field label="닉네임 입력" hint="같은 골룸방 안에서 겹칠 수 없어요">
           <TextInput
-            value={name}
+            value={name.length > 0 ? name : (me?.nickname ?? "")}
             onChange={setName}
             placeholder="닉네임 입력"
             maxLength={10}
           />
         </Field>
+
+        {failure ? <Notice tone="danger">{failure}</Notice> : null}
 
         <section className="pt-2">
           <p className="text-[13px] font-semibold text-muted">
@@ -78,10 +105,10 @@ export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
           <ul className="mt-2 flex flex-wrap gap-2">
             {board.members.map((member) => (
               <li
-                key={member.id}
+                key={member.userId}
                 className="rounded-full border border-line px-3 py-2 text-[13px] text-muted"
               >
-                {member.name}
+                {member.nickname}
               </li>
             ))}
           </ul>
@@ -89,8 +116,8 @@ export default function JoinPage({ params }: PageProps<'/room/[code]/join'>) {
       </Body>
 
       <Dock>
-        <Button disabled={name.trim().length === 0} onClick={submit}>
-          참여하기
+        <Button disabled={nickname.length === 0 || pending} onClick={() => void submit()}>
+          {pending ? "참여하는 중…" : "참여하기"}
         </Button>
       </Dock>
     </Screen>

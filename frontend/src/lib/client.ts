@@ -17,6 +17,23 @@ export function useOrigin(): string {
   return useClientValue(() => window.location.origin, "");
 }
 
+/*
+ * 창 높이를 구독한다. 기기 프레임을 화면에 맞춰 줄일 때 쓴다.
+ * 값이 바뀌므로 useClientValue 와 달리 실제로 구독해야 한다 — 창을 줄이면 따라 줄어야 한다.
+ */
+function subscribeResize(callback: () => void) {
+  window.addEventListener("resize", callback);
+  return () => window.removeEventListener("resize", callback);
+}
+
+export function useViewportHeight(serverFallback: number): number {
+  return useSyncExternalStore(
+    subscribeResize,
+    () => window.innerHeight,
+    () => serverFallback,
+  );
+}
+
 /** offsetDays 만큼 지난 날짜를 YYYY-MM-DD 로 돌려준다 */
 export function useDateFromToday(offsetDays: number): string {
   return useClientValue(() => {

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { CharacterPanel, DeviceFrame } from "@/components/DeviceFrame";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -28,16 +29,21 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+/*
+ * 화면 크기에 따라 껍데기가 둘로 갈린다.
+ * 폰(<1024px)에서는 앱이 화면을 그대로 채운다 — 진짜 폰 안에 가짜 폰 테두리를 그리면 안 된다.
+ * 데스크톱에서는 캐릭터를 왼쪽에, 기기 프레임에 담은 앱을 오른쪽에 세운다.
+ *
+ * 어느 쪽이든 문서 자체는 스크롤되지 않는다. 스크롤은 Body 안에서만 일어난다.
+ * 이것이 웹과 앱을 가르는 차이라, 여기서 흐트러지면 아래 화면을 아무리 다듬어도 웹처럼 보인다.
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="ko" className={`${geistSans.variable} h-full antialiased`}>
-      {/*
-        폰에서는 아래 컬럼이 화면을 꽉 채우고 이 배경색은 보이지 않는다.
-        노트북으로 미러링해 시연할 때만 드러나며, 가운데 컬럼이 기기처럼 서 보이게 한다.
-      */}
-      <body className="min-h-full bg-[#e9e9ec]">
-        <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col bg-background shadow-[0_0_0_1px_rgba(0,0,0,0.04)]">
-          {children}
+      <body className="h-dvh overflow-hidden bg-background lg:bg-[linear-gradient(155deg,#f4f1ff_0%,#e3ddf8_55%,#d8d1f4_100%)]">
+        <div className="flex h-full w-full items-center justify-center gap-16 lg:px-10">
+          <CharacterPanel />
+          <DeviceFrame>{children}</DeviceFrame>
         </div>
       </body>
     </html>

@@ -9,24 +9,34 @@ import type { ReactNode } from "react";
  * 웹은 페이지 전체가 스크롤되고 앱은 그렇지 않은데, 그 차이가 체감의 절반이다.
  */
 
+/*
+ * backHref 가 있으면 그 주소로 가고, 없으면 브라우저 기록을 되돌린다.
+ * 골룸방 첫 화면처럼 기록이 없을 수 있는 자리에서는 되돌릴 곳이 없어 버튼이 죽는다.
+ * 기기 프레임 안에는 브라우저 뒤로가기도 없어서, 그 자리에서는 빠져나갈 길이 아예 사라진다.
+ */
 export function AppBar({
   title,
   back,
+  backHref,
   right,
 }: {
   title?: string;
   back?: boolean;
+  backHref?: string;
   right?: ReactNode;
 }) {
   const router = useRouter();
+  const showBack = back || backHref !== undefined;
   return (
     <header className="safe-top sticky top-0 z-20 bg-background/95 backdrop-blur">
       <div className="flex h-12 items-center gap-1 px-2">
-        {back ? (
+        {showBack ? (
           <button
             type="button"
             aria-label="뒤로"
-            onClick={() => router.back()}
+            onClick={() =>
+              backHref === undefined ? router.back() : router.push(backHref)
+            }
             className="flex size-11 items-center justify-center rounded-full text-xl active:bg-surface"
           >
             ‹
@@ -43,8 +53,9 @@ export function AppBar({
   );
 }
 
+/* min-h-0 이 없으면 flex 자식이 내용만큼 늘어나 Body 의 overflow 가 작동하지 않는다 */
 export function Screen({ children }: { children: ReactNode }) {
-  return <div className="flex flex-1 flex-col">{children}</div>;
+  return <div className="flex h-full min-h-0 flex-1 flex-col">{children}</div>;
 }
 
 /** 상단바 우측에 놓는 아이콘 버튼. 알림, 결제수단, 참여자가 여기에 나란히 선다 */
@@ -107,8 +118,16 @@ export function TabBar({
   );
 }
 
+/*
+ * 스크롤은 여기서만 일어난다. 문서 전체가 스크롤되면 상단바와 하단 탭이 같이 밀려 웹처럼 보인다.
+ * overscroll-contain 이 없으면 목록 끝에서 더 당길 때 뒤 배경까지 함께 움직인다.
+ */
 export function Body({ children }: { children: ReactNode }) {
-  return <main className="flex flex-1 flex-col px-5 pt-2">{children}</main>;
+  return (
+    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-2">
+      {children}
+    </main>
+  );
 }
 
 /** 하단에 고정되는 주요 동작 영역. 홈 인디케이터에 씹히지 않도록 여백을 확보한다 */
@@ -180,6 +199,7 @@ export function TextInput({
   maxLength,
   autoFocus,
   inputMode,
+  autoComplete,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -187,6 +207,8 @@ export function TextInput({
   maxLength?: number;
   autoFocus?: boolean;
   inputMode?: "text" | "url";
+  /* iOS 는 url 로 표시된 칸에 포커스가 가면 클립보드의 주소를 키보드 위에 제안한다 */
+  autoComplete?: string;
 }) {
   return (
     <input
@@ -196,6 +218,7 @@ export function TextInput({
       maxLength={maxLength}
       autoFocus={autoFocus}
       inputMode={inputMode}
+      autoComplete={autoComplete}
       className="min-h-12 w-full rounded-xl border border-line bg-background px-4 outline-none placeholder:text-muted focus:border-foreground"
     />
   );

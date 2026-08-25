@@ -12,28 +12,47 @@ import {
   Screen,
   TextInput,
 } from "@/components/ui";
-import { cancellationLabel, nightsBetween } from "@/lib/format";
+import { cancelLabel, formatSince, stayTimeLabel } from "@/lib/format";
 import {
   addComment,
   removeCandidate,
   removeComment,
   updateComment,
-  useStore,
+  useBoard,
+  useComments,
+  useMe,
 } from "@/lib/store";
 import { PLATFORM_LABEL } from "@/lib/types";
 
 export default function CandidateDetailPage({
   params,
-}: PageProps<'/room/[code]/candidate/[id]'>) {
+}: PageProps<"/room/[code]/candidate/[id]">) {
   const { code, id } = use(params);
   const router = useRouter();
-  const { me, boards } = useStore();
-  const board = boards[code];
-  const candidate = board?.candidates.find((item) => item.id === id);
+  const { me } = useMe();
+  const { board, candidates, loading, reload } = useBoard(code);
+  const candidate = candidates.find((item) => item.id === id);
+  const comments = useComments(id);
 
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (loading) {
+    return (
+      <Screen>
+        <AppBar title="숙소 상세" back />
+        <Body>
+          <div className="space-y-3 pt-4">
+            <div className="aspect-[4/3] w-full animate-pulse rounded-2xl bg-surface" />
+            <div className="h-6 w-2/3 animate-pulse rounded-lg bg-surface" />
+          </div>
+        </Body>
+      </Screen>
+    );
+  }
 
   if (!board || !candidate) {
     return (
@@ -44,12 +63,35 @@ export default function CandidateDetailPage({
             <Notice tone="danger">후보를 찾을 수 없어요</Notice>
           </div>
         </Body>
+        <Dock>
+          <Button variant="outline" onClick={() => router.replace(`/room/${code}`)}>
+            목록으로
+          </Button>
+        </Dock>
       </Screen>
     );
   }
 
-  const nights = nightsBetween(board.startDate, board.endDate);
-  const { room } = candidate;
+  /* 올린 사람과 골룸장만 지울 수 있다. 서버가 다시 검사하지만 화면에서 미리 감춘다 */
+  const removable =
+    me !== null &&
+    (candidate.registrant.userId === me.id || board.ownerId === me.id);
+
+  const remove = async () => {
+    if (removing) return;
+    setRemoving(true);
+    setError(null);
+    try {
+      await removeCandidate(code, candidate);
+      await reload();
+      router.replace(`/room/${code}`);
+    } catch (removeError) {
+      setError(
+        removeError instanceof Error ? removeError.message : "삭제하지 못했어요",
+      );
+      setRemoving(false);
+    }
+  };
 
   return (
     <Screen>
@@ -57,86 +99,69 @@ export default function CandidateDetailPage({
         title="숙소 상세"
         back
         right={
-          <button
-            type="button"
-            onClick={() => {
-              removeCandidate(code, candidate.id);
-              router.replace(`/room/${code}`);
-            }}
-            className="min-h-11 px-2 text-[13px] text-muted active:opacity-60"
-          >
-            삭제
-          </button>
+          removable ? (
+            <button
+              type="button"
+              disabled={removing}
+              onClick={() => void remove()}
+              className="min-h-11 px-2 text-[13px] text-muted active:opacity-60"
+            >
+              {removing ? "삭제 중…" : "삭제"}
+            </button>
+          ) : null
         }
       />
       <Body>
-        <CandidateHero candidate={candidate} nights={nights} />
+        <CandidateHero candidate={candidate} nights={board.nights} />
+
+        {error ? (
+          <div className="pt-3">
+            <Notice tone="danger">{error}</Notice>
+          </div>
+        ) : null}
 
         <dl className="mt-5 space-y-2 border-t border-line pt-4 text-[13px]">
-          <div className="flex gap-3">
-            <dt className="w-20 shrink-0 text-muted">체크인</dt>
-            <dd>
-              {room.checkInTime} · 체크아웃 {room.checkOutTime}
-            </dd>
-          </div>
-          <div className="flex gap-3">
-            <dt className="w-20 shrink-0 text-muted">인원</dt>
-            <dd>
-              기준 {room.capacityBase}인 · 최대 {room.capacityMax}인 ·{" "}
-              {room.bedConfig}
-            </dd>
-          </div>
+          {stayTimeLabel(candidate) ? (
+            <div className="flex gap-3">
+              <dt className="w-20 shrink-0 text-muted">체크인/아웃</dt>
+              <dd>{stayTimeLabel(candidate)}</dd>
+            </div>
+          ) : null}
           <div className="flex gap-3">
             <dt className="w-20 shrink-0 text-muted">취소 조건</dt>
-            <dd>
-              {cancellationLabel(room.cancellation)}
-              <span className="block text-muted">{room.cancellation.rawText}</span>
-            </dd>
+            <dd>{cancelLabel(candidate)}</dd>
           </div>
+          {candidate.address ? (
+            <div className="flex gap-3">
+              <dt className="w-20 shrink-0 text-muted">위치</dt>
+              <dd>
+                {candidate.address}
+                {candidate.locationDescription ? (
+                  <span className="block text-muted">
+                    {candidate.locationDescription}
+                  </span>
+                ) : null}
+              </dd>
+            </div>
+          ) : null}
           <div className="flex gap-3">
             <dt className="w-20 shrink-0 text-muted">등록</dt>
             <dd>
               {PLATFORM_LABEL[candidate.platform]} ·{" "}
-              {candidate.registeredByName}
+              {candidate.registrant.nickname} ·{" "}
+              {formatSince(candidate.registeredAt)}
             </dd>
           </div>
         </dl>
 
-        {room.amenities.length > 0 ? (
-          <section className="pt-5">
-            <h2 className="text-[13px] font-semibold text-muted">편의시설</h2>
-            <ul className="mt-2 flex flex-wrap gap-2">
-              {room.amenities.map((amenity) => (
-                <li
-                  key={amenity}
-                  className="rounded-full border border-line px-3 py-2 text-[12px] text-muted"
-                >
-                  {amenity}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
-        {room.benefits.length > 0 ? (
-          <section className="pt-5">
-            <h2 className="text-[13px] font-semibold text-muted">혜택</h2>
-            {/* 해석하지 않고 원문 그대로 보여준다. 추정으로 바꾸면 사용자가 확인할 방법이 없다 */}
-            <ul className="mt-2 space-y-1 text-[13px]">
-              {room.benefits.map((benefit) => (
-                <li key={benefit.rawText}>{benefit.rawText}</li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
-
         {/* 숙소별 논의는 여기에 묶인다. 방 전체 대화와 섞이지 않는다 */}
         <section className="pt-6">
-          <h2 className="text-[15px] font-bold">
-            댓글 {candidate.comments.length}
-          </h2>
+          <h2 className="text-[15px] font-bold">댓글 {comments.length}</h2>
+          <p className="mt-1 text-[12px] text-muted">
+            아직 이 기기에만 저장돼요
+          </p>
           <ul className="mt-3 space-y-4">
-            {candidate.comments.map((comment) => (
+            {comments.map((comment) => (
               <li key={comment.id}>
                 <div className="flex items-start justify-between gap-2">
                   <p className="text-[13px] font-semibold">
@@ -156,9 +181,7 @@ export default function CandidateDetailPage({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          removeComment(code, candidate.id, comment.id)
-                        }
+                        onClick={() => removeComment(id, comment.id)}
                         className="active:opacity-60"
                       >
                         삭제
@@ -172,12 +195,7 @@ export default function CandidateDetailPage({
                     <Button
                       onClick={() => {
                         if (editText.trim()) {
-                          updateComment(
-                            code,
-                            candidate.id,
-                            comment.id,
-                            editText.trim(),
-                          );
+                          updateComment(id, comment.id, editText.trim());
                         }
                         setEditing(null);
                       }}
@@ -192,7 +210,7 @@ export default function CandidateDetailPage({
                 )}
               </li>
             ))}
-            {candidate.comments.length === 0 ? (
+            {comments.length === 0 ? (
               <li className="text-[13px] text-muted">
                 이 숙소에 대한 의견을 남겨보세요
               </li>
@@ -209,9 +227,10 @@ export default function CandidateDetailPage({
             </span>
             <button
               type="button"
-              disabled={draft.trim().length === 0}
+              disabled={draft.trim().length === 0 || !me}
               onClick={() => {
-                addComment(code, candidate.id, draft.trim());
+                if (!me) return;
+                addComment(id, me, draft.trim());
                 setDraft("");
               }}
               className="min-h-12 shrink-0 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white disabled:bg-line disabled:text-muted"
@@ -224,7 +243,7 @@ export default function CandidateDetailPage({
 
       <Dock>
         <a
-          href={candidate.sourceUrl}
+          href={candidate.linkUrl}
           target="_blank"
           rel="noreferrer"
           className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-4 text-[15px] font-semibold text-white active:opacity-80"
