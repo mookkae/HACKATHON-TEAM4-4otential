@@ -8,10 +8,27 @@
 /** 서버가 아는 플랫폼. 링크 파서가 있는 것만 있다 */
 export type Platform = "YANOLJA" | "YEOGI" | "AIRBNB";
 
+/*
+ * 출처를 글자가 아니라 브랜드로 읽히게 하려고 이름·심볼·색을 한 곳에 묶는다.
+ * 여기어때와 에어비앤비 color 는 각 사 앱 아이콘에서 직접 뽑은 값이다.
+ * 야놀자만 NOL 리브랜딩 이후의 파랑(#4154FF)이 아니라 예전 분홍을 쓴다.
+ * 그 파랑은 골룸 보라와 계열이 겹쳐, 카드에서 출처가 아니라 우리 UI 처럼 읽힌다.
+ * 라벨도 같은 이유로 야놀자다. 링크를 붙여넣는 사람이 아는 이름이 아직 NOL 이 아니다.
+ * mark 는 공식 심볼을 받기 전 임시 파일이라, svg 만 갈아끼우면 컴포넌트는 건드리지 않아도 된다.
+ */
+export const PLATFORM_BRAND: Record<
+  Platform,
+  { label: string; mark: string; color: string }
+> = {
+  YANOLJA: { label: "야놀자", mark: "/brands/yanolja.svg", color: "#FF3478" },
+  YEOGI: { label: "여기어때", mark: "/brands/yeogi.svg", color: "#FF2938" },
+  AIRBNB: { label: "에어비앤비", mark: "/brands/airbnb.svg", color: "#FF5A5F" },
+};
+
 export const PLATFORM_LABEL: Record<Platform, string> = {
-  YANOLJA: "야놀자",
-  YEOGI: "여기어때",
-  AIRBNB: "에어비앤비",
+  YANOLJA: PLATFORM_BRAND.YANOLJA.label,
+  YEOGI: PLATFORM_BRAND.YEOGI.label,
+  AIRBNB: PLATFORM_BRAND.AIRBNB.label,
 };
 
 /** 서버 enum 과 이름이 같아야 그대로 실어 보낼 수 있다 */

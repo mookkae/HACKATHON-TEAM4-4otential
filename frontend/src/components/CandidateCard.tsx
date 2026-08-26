@@ -11,7 +11,7 @@ import {
   stayTimeLabel,
 } from "@/lib/format";
 import {
-  PLATFORM_LABEL,
+  PLATFORM_BRAND,
   type Candidate,
   type Platform,
   type PreviewRoom,
@@ -86,9 +86,20 @@ function PriceLine({
  * 카드 전체를 감싸면 목록에서 카드끼리 구분되지 않고, 강조하려던 출처도 같이 묻힌다.
  */
 function PlatformBadge({ platform }: { platform: Platform }) {
+  const brand = PLATFORM_BRAND[platform];
+
   return (
-    <span className="shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
-      {PLATFORM_LABEL[platform]}
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border py-0.5 pl-1 pr-1.5 text-[11px] font-semibold"
+      style={{
+        // 브랜드 색을 그대로 칠하면 카드에서 가격보다 먼저 눈에 띈다. 테두리와 배경은 옅게 깐다
+        borderColor: `${brand.color}40`,
+        backgroundColor: `${brand.color}14`,
+        color: brand.color,
+      }}
+    >
+      <img src={brand.mark} alt="" aria-hidden className="size-3.5 rounded-[3px]" />
+      {brand.label}
     </span>
   );
 }
