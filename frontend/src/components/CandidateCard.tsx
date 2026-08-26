@@ -56,11 +56,14 @@ function PriceLine({
   originalWon,
   discountRate,
   big,
+  dimmed,
 }: {
   totalWon: number;
   originalWon: number | null;
   discountRate: number | null;
   big?: boolean;
+  /* 담을 수 없는 카드에서는 최종가도 물러난다. 정가 취소선은 원래도 회색이라 그대로 둔다 */
+  dimmed?: boolean;
 }) {
   return (
     <p className="flex flex-wrap items-baseline gap-1.5">
@@ -74,7 +77,11 @@ function PriceLine({
           {discountRate}%
         </span>
       ) : null}
-      <span className={big ? "text-[22px] font-bold" : "text-[17px] font-bold"}>
+      <span
+        className={`${big ? "text-[22px]" : "text-[17px]"} font-bold ${
+          dimmed ? "text-muted" : ""
+        }`}
+      >
         {formatKrw(totalWon)}
       </span>
     </p>
@@ -138,7 +145,7 @@ export function CandidateCard({
   return (
     <article
       className={`rounded-2xl border border-line p-3 ${
-        dimmed ? "opacity-55 grayscale" : ""
+        dimmed ? "bg-surface" : ""
       }`}
     >
       {/* 플랫폼마다 가격과 혜택이 다른 것이 이 기능의 핵심이라 출처를 흐리지 않는다 */}
@@ -169,7 +176,11 @@ export function CandidateCard({
           aria-label={dimmed ? `${candidate.stayName} — ${STATE_NOTICE[state]}` : undefined}
           className="min-w-0 flex-1 text-left disabled:cursor-default"
         >
-          <h3 className="truncate text-[16px] font-bold">
+          <h3
+            className={`truncate text-[16px] font-bold ${
+              dimmed ? "text-muted" : ""
+            }`}
+          >
             {candidate.stayName}
           </h3>
           <p className="mt-0.5 truncate text-[12px] text-muted-strong">
@@ -179,20 +190,20 @@ export function CandidateCard({
             <p className="mt-0.5 truncate text-[12px] text-muted">{place}</p>
           ) : null}
 
-          {STATE_NOTICE[state] ? (
-            <p className="mt-2 text-[13px] font-semibold text-danger">
-              {STATE_NOTICE[state]}
-            </p>
-          ) : (
+          {candidate.totalWon === null ? null : (
             <div className="mt-2">
               <p className="text-[11px] text-muted">{nights}박 총액</p>
               <PriceLine
-                totalWon={candidate.totalWon as number}
+                totalWon={candidate.totalWon}
                 originalWon={candidate.originalWon}
                 discountRate={candidate.discountRate}
+                dimmed={dimmed}
               />
-              {/* 여기어때만 주고 없을 때가 더 많다. 없으면 줄 자체를 그리지 않는다 */}
-              {candidate.benefit ? (
+              {/*
+                여기어때만 주고 없을 때가 더 많다. 없으면 줄 자체를 그리지 않는다.
+                담을 수 없는 카드에서는 혜택도 지운다 — 쓸 수 없는 할인이다
+              */}
+              {candidate.benefit && !dimmed ? (
                 <p className="mt-0.5 text-[11px] text-muted">
                   {candidate.benefit}
                 </p>
@@ -203,14 +214,27 @@ export function CandidateCard({
 
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-[12px] text-muted">
-        <StatusChip>{cancelLabel(candidate)}</StatusChip>
-        {stayTimeLabel(candidate) ? (
-          <StatusChip>{stayTimeLabel(candidate)}</StatusChip>
-        ) : null}
-        {/* 남이 이 숙소를 두고 무슨 말을 했는지가 카드에서 바로 보여야 눌러 볼 마음이 든다 */}
+      {/*
+        담을 수 없는 카드에서는 취소정책과 체크인 시각을 지운다.
+        남겨 두면 아직 고를 수 있는 것처럼 읽힌다. 그 자리에 왜 담을 수 없는지를 적는다.
+      */}
+      {STATE_NOTICE[state] ? (
+        <p className="py-4 text-center text-[20px] leading-[1.4] text-muted">
+          {STATE_NOTICE[state]}
+        </p>
+      ) : (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+          <StatusChip>{cancelLabel(candidate)}</StatusChip>
+          {stayTimeLabel(candidate) ? (
+            <StatusChip>{stayTimeLabel(candidate)}</StatusChip>
+          ) : null}
+        </div>
+      )}
+
+      {/* 남이 이 숙소를 두고 무슨 말을 했는지가 카드에서 바로 보여야 눌러 볼 마음이 든다 */}
+      <div className="mt-2 flex items-center border-t border-line pt-2 text-[12px] text-muted-strong">
         <span className="ml-auto flex items-center gap-1">
-          <span aria-hidden>💬</span>
+          <img src="/icons/chat.svg" alt="" className="size-[18px]" />
           <span className="sr-only">댓글</span>
           {candidate.commentCount}
         </span>
@@ -229,6 +253,8 @@ export function CandidateHero({
   const place = [candidate.address, candidate.locationDescription]
     .filter((part) => part && part.trim().length > 0)
     .join(" · ");
+  const heroState = candidateState(candidate);
+  const heroDimmed = isDimmed(heroState);
 
   return (
     <section>
@@ -240,22 +266,28 @@ export function CandidateHero({
       <div className="mt-3 flex items-center gap-2">
         <PlatformBadge platform={candidate.platform} />
       </div>
-      <h2 className="mt-1.5 text-[19px] font-bold">{candidate.stayName}</h2>
+      <h2
+        className={`mt-1.5 text-[19px] font-bold ${heroDimmed ? "text-muted" : ""}`}
+      >
+        {candidate.stayName}
+      </h2>
       <p className="mt-0.5 text-[13px] text-muted-strong">{candidate.roomName}</p>
       {place ? <p className="text-[13px] text-muted">{place}</p> : null}
       <p className="mt-3 text-[11px] text-muted">{nights}박 총액</p>
-      {STATE_NOTICE[candidateState(candidate)] ? (
-        <p className="text-[17px] font-bold text-danger">
-          {STATE_NOTICE[candidateState(candidate)]}
-        </p>
-      ) : (
+      {candidate.totalWon === null ? null : (
         <PriceLine
-          totalWon={candidate.totalWon as number}
+          totalWon={candidate.totalWon}
           originalWon={candidate.originalWon}
           discountRate={candidate.discountRate}
           big
+          dimmed={heroDimmed}
         />
       )}
+      {STATE_NOTICE[heroState] ? (
+        <p className="mt-1 text-[20px] leading-[1.4] text-muted">
+          {STATE_NOTICE[heroState]}
+        </p>
+      ) : null}
     </section>
   );
 }

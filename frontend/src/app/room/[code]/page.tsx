@@ -265,14 +265,6 @@ function MembersPopup({
                 </button>
               </div>
             </div>
-
-            <button
-              type="button"
-              onClick={() => router.push(`/room/${code}/settings`)}
-              className="mt-4 min-h-11 text-[13px] text-muted underline active:opacity-60"
-            >
-              내 설정
-            </button>
           </>
         )}
       </div>
