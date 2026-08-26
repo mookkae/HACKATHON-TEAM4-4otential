@@ -35,8 +35,12 @@ export function DeviceFrame({ children }: { children: ReactNode }) {
         } as React.CSSProperties
       }
     >
-      {/* 축소한 만큼만 자리를 차지하게 해, 옆의 브랜드 패널이 밀리지 않게 한다 */}
-      <div className="lg:h-[var(--device-box-height)] lg:w-[var(--device-box-width)]">
+      {/*
+        축소한 만큼만 자리를 차지하게 해, 옆의 브랜드 패널이 밀리지 않게 한다.
+        폰에서는 h-full 이 반드시 있어야 한다 — 여기서 높이가 auto 로 끊기면 아래의 h-full 들이
+        기댈 곳을 잃고, Body 의 overflow-y-auto 가 발동할 기준이 없어져 스크롤이 죽는다.
+      */}
+      <div className="h-full lg:h-[var(--device-box-height)] lg:w-[var(--device-box-width)]">
         <div
           className="
             relative h-full w-full
