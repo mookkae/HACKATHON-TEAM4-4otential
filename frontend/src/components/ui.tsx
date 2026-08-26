@@ -55,7 +55,10 @@ export function AppBar({
 
 /* min-h-0 이 없으면 flex 자식이 내용만큼 늘어나 Body 의 overflow 가 작동하지 않는다 */
 export function Screen({ children }: { children: ReactNode }) {
-  return <div className="flex h-full min-h-0 flex-1 flex-col">{children}</div>;
+  /* relative 는 FloatingAction 의 기준 상자다. 없으면 기기 프레임 바깥에 붙는다 */
+  return (
+    <div className="relative flex h-full min-h-0 flex-1 flex-col">{children}</div>
+  );
 }
 
 /** 상단바 우측에 놓는 아이콘 버튼. 알림, 결제수단, 참여자가 여기에 나란히 선다 */
@@ -85,43 +88,43 @@ export function IconButton({
   );
 }
 
-/** 메인과 투표 두 탭. 하단 고정이라 홈 인디케이터 영역을 함께 확보한다 */
-export function TabBar({
-  code,
-  active,
+/*
+ * 투표 화면으로 가는 원형 버튼. 피그마의 우하단 자리(393×852 안에서 우 20 · 하 32)를 옮겼다.
+ *
+ * 하단에 고정하는 대신 Screen 안에 띄운다.
+ * fixed 로 두면 데스크톱에서 기기 프레임을 벗어나 브라우저 오른쪽 끝에 붙는다.
+ *
+ * 브라우저 하단 툴바는 body 의 h-dvh 가 이미 걷어내므로 여기서 다시 뺄 것이 없다.
+ * 남는 것은 홈 인디케이터라, safe-area-inset-bottom 만큼 더 띄운다 —
+ * 그것을 빼면 아이폰에서 버튼 절반이 인디케이터에 씹힌다.
+ */
+export function FloatingAction({
+  label,
+  href,
+  children,
 }: {
-  code: string;
-  active: "board" | "vote";
+  label: string;
+  href: string;
+  children: ReactNode;
 }) {
   const router = useRouter();
-  const tabs = [
-    { key: "board" as const, label: "메인", href: `/room/${code}`, icon: "▦" },
-    { key: "vote" as const, label: "투표", href: `/room/${code}/vote`, icon: "✓" },
-  ];
   return (
-    <nav className="safe-bottom sticky bottom-0 z-20 mt-auto flex border-t border-line bg-background pt-1">
-      {tabs.map((tab) => (
-        <button
-          key={tab.key}
-          type="button"
-          aria-current={active === tab.key ? "page" : undefined}
-          onClick={() => router.replace(tab.href)}
-          className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${
-            active === tab.key ? "font-bold text-foreground" : "text-muted"
-          }`}
-        >
-          <span className="text-[15px]">{tab.icon}</span>
-          {tab.label}
-        </button>
-      ))}
-    </nav>
+    <button
+      type="button"
+      aria-label={label}
+      onClick={() => router.push(href)}
+      className="
+        absolute right-5 z-30 flex size-[60px] items-center justify-center
+        rounded-full bg-accent text-[24px] text-white shadow-lg
+        bottom-[calc(env(safe-area-inset-bottom)+2rem)]
+        active:opacity-80
+      "
+    >
+      {children}
+    </button>
   );
 }
 
-/*
- * 스크롤은 여기서만 일어난다. 문서 전체가 스크롤되면 상단바와 하단 탭이 같이 밀려 웹처럼 보인다.
- * overscroll-contain 이 없으면 목록 끝에서 더 당길 때 뒤 배경까지 함께 움직인다.
- */
 export function Body({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 pt-2">

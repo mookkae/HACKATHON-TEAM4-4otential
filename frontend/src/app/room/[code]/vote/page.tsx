@@ -2,7 +2,7 @@
 
 import { use, useState } from "react";
 import { Thumbnail } from "@/components/CandidateCard";
-import { AppBar, Body, Button, Notice, Screen, TabBar } from "@/components/ui";
+import { AppBar, Body, Button, Notice, Screen } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { priceLabel } from "@/lib/format";
 import { castVote, closeVote, startVote, useBoard, useMe, useVote } from "@/lib/store";
@@ -119,7 +119,6 @@ export default function VotePage({ params }: PageProps<"/room/[code]/vote">) {
           </div>
         ) : null}
       </Body>
-      <TabBar code={code} active="vote" />
     </Screen>
   );
 }

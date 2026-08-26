@@ -14,7 +14,7 @@ import {
   Notice,
   Screen,
   Sheet,
-  TabBar,
+  FloatingAction,
   TextInput,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api";
@@ -544,7 +544,8 @@ export default function BoardPage({
             )}
           </div>
         ) : (
-          <>
+          /* 투표 버튼이 목록 마지막 카드를 덮지 않도록 그만큼 바닥을 비운다 */
+          <div className="pb-safe-dock">
             <ul className="space-y-3 pb-4">
               {candidates.map((candidate) => (
                 <li key={candidate.id}>
@@ -563,11 +564,19 @@ export default function BoardPage({
               loading={list.loadingMore}
               onReach={list.loadMore}
             />
-          </>
+          </div>
         )}
       </Body>
 
-      <TabBar code={code} active="board" />
+      {/*
+        후보가 없으면 투표를 열 수 없다 — 서버도 NO_CANDIDATES 로 거절한다.
+        피그마도 빈 상태 화면에는 이 버튼을 두지 않는다.
+      */}
+      {candidates.length > 0 ? (
+        <FloatingAction label="투표하기" href={`/room/${code}/vote`}>
+          🗳
+        </FloatingAction>
+      ) : null}
 
       {/* 피그마에는 트리거만 있고 펼친 모습이 없어, 숙소 추가와 같은 바텀 시트로 맞췄다 */}
       <Sheet
