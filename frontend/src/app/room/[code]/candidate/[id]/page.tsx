@@ -7,6 +7,7 @@ import {
   AppBar,
   Body,
   Button,
+  ConfirmSheet,
   Dock,
   Notice,
   Screen,
@@ -22,7 +23,62 @@ import {
   useComments,
   useMe,
 } from "@/lib/store";
-import { PLATFORM_LABEL } from "@/lib/types";
+import { PLATFORM_LABEL, type Candidate } from "@/lib/types";
+
+/*
+ * 카드에 적힌 주소만으로는 "해변 도보 5분" 이 어느 쪽인지 알 수 없어 숙소를 고르기 어렵다.
+ *
+ * 지도 SDK 를 붙이면 키 발급과 배포 환경마다의 도메인 등록이 따라온다.
+ * OpenStreetMap 은 좌표만 넣으면 되는 embed 주소를 열어 두어 그 준비 없이 지도를 띄울 수 있다.
+ * 길찾기처럼 제대로 된 일은 기기의 지도 앱이 훨씬 잘하므로 그쪽으로 넘긴다.
+ */
+function LocationSection({ candidate }: { candidate: Candidate }) {
+  const { latitude, longitude, address, locationDescription, stayName } =
+    candidate;
+  const hasPoint = latitude !== null && longitude !== null;
+
+  if (!hasPoint && !address) return null;
+
+  /* 좌표 하나만 주면 지도가 한 점에 붙어 버린다. 주변이 보이도록 사방을 조금씩 넓힌다 */
+  const span = 0.004;
+  const embed = hasPoint
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${longitude - span},${latitude - span * 0.75},${longitude + span},${latitude + span * 0.75}&layer=mapnik&marker=${latitude},${longitude}`
+    : null;
+
+  /* 좌표를 못 읽은 숙소는 주소로 찾게 한다 */
+  const openInMaps = hasPoint
+    ? `https://map.kakao.com/link/map/${encodeURIComponent(stayName)},${latitude},${longitude}`
+    : `https://map.kakao.com/link/search/${encodeURIComponent(address ?? stayName)}`;
+
+  return (
+    <section className="pt-5">
+      <h2 className="text-[15px] font-bold">위치</h2>
+
+      {embed ? (
+        <iframe
+          title={`${stayName} 위치`}
+          src={embed}
+          loading="lazy"
+          className="mt-2 h-40 w-full rounded-2xl border border-line"
+        />
+      ) : null}
+
+      {address ? <p className="mt-2 text-[13px]">{address}</p> : null}
+      {locationDescription ? (
+        <p className="mt-0.5 text-[12px] text-muted">{locationDescription}</p>
+      ) : null}
+
+      <a
+        href={openInMaps}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-2 inline-flex min-h-11 items-center text-[13px] font-semibold text-accent active:opacity-60"
+      >
+        지도 앱에서 열기 ↗
+      </a>
+    </section>
+  );
+}
 
 export default function CandidateDetailPage({
   params,
@@ -39,6 +95,10 @@ export default function CandidateDetailPage({
   const [editText, setEditText] = useState("");
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /* 되돌릴 수 없는 삭제 두 가지. 무엇을 지우려는지 담아 두고 확인을 받는다 */
+  const [confirming, setConfirming] = useState<
+    { kind: "candidate" } | { kind: "comment"; commentId: string } | null
+  >(null);
 
   if (loading) {
     return (
@@ -90,7 +150,19 @@ export default function CandidateDetailPage({
         removeError instanceof Error ? removeError.message : "삭제하지 못했어요",
       );
       setRemoving(false);
+      setConfirming(null);
     }
+  };
+
+  const confirmRemoval = () => {
+    if (confirming === null) return;
+    if (confirming.kind === "comment") {
+      removeComment(id, confirming.commentId);
+      setConfirming(null);
+      return;
+    }
+    /* 후보 삭제는 화면을 목록으로 넘기므로 시트를 닫지 않고 그대로 둔다 */
+    void remove();
   };
 
   return (
@@ -103,7 +175,7 @@ export default function CandidateDetailPage({
             <button
               type="button"
               disabled={removing}
-              onClick={() => void remove()}
+              onClick={() => setConfirming({ kind: "candidate" })}
               className="min-h-11 px-2 text-[13px] text-muted active:opacity-60"
             >
               {removing ? "삭제 중…" : "삭제"}
@@ -131,19 +203,6 @@ export default function CandidateDetailPage({
             <dt className="w-20 shrink-0 text-muted">취소 조건</dt>
             <dd>{cancelLabel(candidate)}</dd>
           </div>
-          {candidate.address ? (
-            <div className="flex gap-3">
-              <dt className="w-20 shrink-0 text-muted">위치</dt>
-              <dd>
-                {candidate.address}
-                {candidate.locationDescription ? (
-                  <span className="block text-muted">
-                    {candidate.locationDescription}
-                  </span>
-                ) : null}
-              </dd>
-            </div>
-          ) : null}
           <div className="flex gap-3">
             <dt className="w-20 shrink-0 text-muted">등록</dt>
             <dd>
@@ -153,6 +212,28 @@ export default function CandidateDetailPage({
             </dd>
           </div>
         </dl>
+
+        <LocationSection candidate={candidate} />
+
+        {/*
+          플랫폼이 준 문구를 그대로 담는다. 야놀자는 46개까지 오므로 태그로 흘려보내야
+          다른 정보를 밀어내지 않는다
+        */}
+        {candidate.amenities.length > 0 ? (
+          <section className="pt-5">
+            <h2 className="text-[15px] font-bold">편의시설</h2>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {candidate.amenities.map((amenity) => (
+                <li
+                  key={amenity}
+                  className="rounded-full border border-line px-3 py-1 text-[12px] text-muted"
+                >
+                  {amenity}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {/* 숙소별 논의는 여기에 묶인다. 방 전체 대화와 섞이지 않는다 */}
         <section className="pt-6">
@@ -181,7 +262,12 @@ export default function CandidateDetailPage({
                       </button>
                       <button
                         type="button"
-                        onClick={() => removeComment(id, comment.id)}
+                        onClick={() =>
+                          setConfirming({
+                            kind: "comment",
+                            commentId: comment.id,
+                          })
+                        }
                         className="active:opacity-60"
                       >
                         삭제
@@ -251,6 +337,23 @@ export default function CandidateDetailPage({
           예약 페이지로 이동
         </a>
       </Dock>
+
+      {/* 후보를 지우면 달린 댓글까지 함께 사라진다. 그 사실을 문구에 적어 준다 */}
+      <ConfirmSheet
+        open={confirming !== null}
+        title={
+          confirming?.kind === "comment" ? "댓글을 지울까요?" : "후보를 지울까요?"
+        }
+        description={
+          confirming?.kind === "comment"
+            ? "지운 댓글은 되돌릴 수 없어요."
+            : `${candidate.stayName} 이 골룸원 모두의 목록에서 사라지고, 달린 댓글도 함께 지워져요.`
+        }
+        confirmLabel="지우기"
+        pending={confirming?.kind === "candidate" && removing}
+        onConfirm={confirmRemoval}
+        onCancel={() => setConfirming(null)}
+      />
     </Screen>
   );
 }

@@ -313,6 +313,73 @@ export function Sheet({
   );
 }
 
+/*
+ * 되돌릴 수 없는 일을 하기 전에 한 번 막는다.
+ * 수정처럼 다시 고칠 수 있는 일에는 붙이지 않는다 — 매번 두 번 누르게 되어 성가시기만 하다.
+ *
+ * 브라우저 기본 confirm 을 쓰지 않는 이유는 두 가지다.
+ * 모바일에서 주소가 함께 떠 앱이 아니라 웹 페이지처럼 보이고, 무엇을 지우는지 적을 자리가 없다.
+ */
+export function ConfirmSheet({
+  open,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+  pending = false,
+}: {
+  open: boolean;
+  title: string;
+  description?: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  pending?: boolean;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-50 flex flex-col justify-end"
+    >
+      <button
+        type="button"
+        aria-label="취소"
+        onClick={onCancel}
+        className="flex-1 bg-black/30"
+      />
+      <div className="safe-bottom mx-auto w-full max-w-[480px] rounded-t-2xl bg-background px-5 pt-5">
+        <h2 className="text-[17px] font-bold">{title}</h2>
+        {description ? (
+          <p className="pt-2 text-[13px] leading-relaxed text-muted">
+            {description}
+          </p>
+        ) : null}
+        {/*
+          위험을 색이 아니라 문구로 알린다.
+          이 앱에서 danger 는 글자와 테두리에만 쓰고 면을 칠한 곳이 없어,
+          여기만 빨간 버튼을 두면 그 하나가 화면에서 튄다.
+        */}
+        <div className="flex gap-2 pt-5 pb-3">
+          <span className="flex-1">
+            <Button variant="outline" onClick={onCancel} disabled={pending}>
+              취소
+            </Button>
+          </span>
+          <span className="flex-1">
+            <Button onClick={onConfirm} disabled={pending}>
+              {pending ? "처리 중…" : confirmLabel}
+            </Button>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Notice({
   tone = "muted",
   children,

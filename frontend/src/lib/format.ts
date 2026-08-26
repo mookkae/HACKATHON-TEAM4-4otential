@@ -1,5 +1,3 @@
-import type { Candidate, PreviewRoom } from "./types";
-
 /** 여행 일정에서 숙박 일수를 구한다. 서버가 nights 를 주지 않는 화면에서만 쓴다 */
 export function nightsBetween(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00`);
@@ -74,9 +72,4 @@ export function formatSince(isoDateTime: string): string {
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours}시간 전`;
   return `${Math.floor(hours / 24)}일 전`;
-}
-
-/** 목록 정렬에 쓰는 비교 기준. 예약 불가한 방은 가격이 없어 항상 뒤로 보낸다 */
-export function priceForSort(room: Candidate | PreviewRoom): number {
-  return room.totalWon ?? Number.MAX_SAFE_INTEGER;
 }

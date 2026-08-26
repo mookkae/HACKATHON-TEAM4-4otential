@@ -103,6 +103,10 @@ export type ServerCandidate = {
   checkOutUntil: string | null;
   freeCancellation: boolean;
   cancelPolicy: string | null;
+  /** 플랫폼이 주는 문구 그대로다. 야놀자는 46개, 에어비앤비는 12개처럼 개수가 크게 다르다 */
+  amenities: string[];
+  /** "8% 쿠폰 적용가" 같은 문구. 여기어때만 주고 없을 때가 더 많아 그 줄을 안 그리면 된다 */
+  benefit: string | null;
   soldOut: boolean;
   registrant: Registrant;
   registeredAt: string;

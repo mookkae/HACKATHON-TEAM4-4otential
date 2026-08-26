@@ -78,6 +78,18 @@ function PriceLine({
 }
 
 /*
+ * "신규 등록 숙소는 배경색을 다르게" 를 판정한다.
+ * 마지막으로 본 시점을 서버가 들고 있지 않아 시간으로 가른다. 골룸원이 링크를 올리고
+ * 이야기를 나누는 동안만 눈에 띄면 되므로 길게 잡을 이유가 없다.
+ */
+const JUST_ADDED_MINUTES = 10;
+
+function isJustAdded(registeredAt: string): boolean {
+  const elapsed = Date.now() - new Date(registeredAt).getTime();
+  return elapsed >= 0 && elapsed < JUST_ADDED_MINUTES * 60 * 1000;
+}
+
+/*
  * Figma 홈 화면의 후보 카드다.
  * 가격이 비어 있으면 그 날짜에 예약이 불가능하다는 뜻이라 0 원 대신 사유를 적는다.
  */
@@ -98,10 +110,13 @@ export function CandidateCard({
   const place = [candidate.address, candidate.locationDescription]
     .filter((part) => part && part.trim().length > 0)
     .join(" · ");
+  const justAdded = isJustAdded(candidate.registeredAt);
 
   return (
     <article
-      className={`rounded-2xl border border-line p-3 ${blocked ? "opacity-50" : ""}`}
+      className={`rounded-2xl border p-3 ${blocked ? "opacity-50" : ""} ${
+        justAdded ? "border-accent bg-brand-soft" : "border-line"
+      }`}
     >
       <div className="flex items-center justify-between pb-2 text-[12px] text-muted">
         <span className="truncate">
@@ -145,6 +160,12 @@ export function CandidateCard({
                 originalWon={candidate.originalWon}
                 discountRate={candidate.discountRate}
               />
+              {/* 여기어때만 주고 없을 때가 더 많다. 없으면 줄 자체를 그리지 않는다 */}
+              {candidate.benefit ? (
+                <p className="mt-0.5 text-[11px] text-muted">
+                  {candidate.benefit}
+                </p>
+              ) : null}
             </div>
           )}
         </button>
@@ -170,6 +191,12 @@ export function CandidateCard({
         {stayTimeLabel(candidate) ? (
           <span>{stayTimeLabel(candidate)}</span>
         ) : null}
+        {/* 남이 이 숙소를 두고 무슨 말을 했는지가 카드에서 바로 보여야 눌러 볼 마음이 든다 */}
+        <span className="ml-auto flex items-center gap-1">
+          <span aria-hidden>💬</span>
+          <span className="sr-only">댓글</span>
+          {candidate.commentCount}
+        </span>
       </div>
     </article>
   );

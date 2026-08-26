@@ -157,7 +157,10 @@ type BoardData = {
  * 상태를 건드리지 않는 순수 읽기다.
  * 호출한 쪽이 결과를 받아 넣으므로, effect 안에서 상태를 동기로 바꾸는 일이 생기지 않는다.
  */
-async function fetchBoardData(code: string): Promise<BoardData> {
+async function fetchBoardData(
+  code: string,
+  withCandidates: boolean,
+): Promise<BoardData> {
   let board: Board | null = null;
   let error: string | null = null;
   let server: ServerCandidate[] = [];
@@ -175,7 +178,7 @@ async function fetchBoardData(code: string): Promise<BoardData> {
    * 후보 목록은 참여자만 볼 수 있다. 아직 참여하지 않은 사람이 초대 링크로 들어오는 것이
    * 정상 흐름이므로, 여기서 403 이 나도 방 화면 자체는 막지 않는다.
    */
-  if (board !== null) {
+  if (board !== null && withCandidates) {
     try {
       server = await api.fetchCandidates(code);
     } catch {
@@ -186,7 +189,14 @@ async function fetchBoardData(code: string): Promise<BoardData> {
   return { code, board, server, error };
 }
 
-export function useBoard(code: string): BoardView {
+/*
+ * 정렬과 필터를 걸어 끊어 받는 화면은 useCandidateList 를 쓰므로 후보를 두 번 읽을 이유가 없다.
+ * 그런 화면은 withCandidates 를 꺼서 방 정보만 받아 간다.
+ */
+export function useBoard(
+  code: string,
+  { withCandidates = true }: { withCandidates?: boolean } = {},
+): BoardView {
   const [data, setData] = useState<BoardData | null>(null);
   const { me, loading: meLoading } = useMe();
 
@@ -200,18 +210,18 @@ export function useBoard(code: string): BoardView {
   useEffect(() => {
     if (meLoading) return;
     let alive = true;
-    fetchBoardData(code).then((next) => {
+    fetchBoardData(code, withCandidates).then((next) => {
       if (alive) setData(next);
     });
     return () => {
       alive = false;
     };
-  }, [code, meLoading, me]);
+  }, [code, meLoading, me, withCandidates]);
 
   /* 등록·삭제 뒤에 목록을 다시 읽는다. 화면 이벤트에서만 불린다 */
   const reload = useCallback(async () => {
-    setData(await fetchBoardData(code));
-  }, [code]);
+    setData(await fetchBoardData(code, withCandidates));
+  }, [code, withCandidates]);
 
   /* 주소가 바뀐 직후에는 이전 골룸방의 값이 남아 있다. 그것을 그리면 잠깐 남의 방이 보인다 */
   const fresh = data !== null && data.code === code;
@@ -235,6 +245,163 @@ export function useBoard(code: string): BoardView {
     joined:
       me !== null &&
       (board?.members.some((member) => member.userId === me.id) ?? false),
+    reload,
+  };
+}
+
+/* ── 후보 목록 (정렬 · 필터 · 이어 받기) ─────────────── */
+
+export type CandidateQuery = {
+  sort: "LATEST" | "PRICE_LOW";
+  freeCancellation: boolean;
+  /** "15:00" 처럼 시:분. 비어 있으면 조건을 걸지 않는다 */
+  checkInBefore: string | null;
+  checkOutAfter: string | null;
+};
+
+export const EMPTY_QUERY: CandidateQuery = {
+  sort: "LATEST",
+  freeCancellation: false,
+  checkInBefore: null,
+  checkOutAfter: null,
+};
+
+export function hasFilter(query: CandidateQuery): boolean {
+  return (
+    query.freeCancellation ||
+    query.checkInBefore !== null ||
+    query.checkOutAfter !== null
+  );
+}
+
+export type CandidateListView = {
+  candidates: Candidate[];
+  /** 머리말에 쓰는 수. 조건을 걸면 걸러낸 뒤의 수다 */
+  total: number;
+  hasNext: boolean;
+  loading: boolean;
+  loadingMore: boolean;
+  loadMore: () => void;
+  reload: () => Promise<void>;
+};
+
+const PAGE_SIZE = 20;
+
+function toParams(query: CandidateQuery, page: number): api.CandidateListParams {
+  return {
+    sort: query.sort,
+    /* 거짓으로 보내면 "무료취소가 아닌 것만" 이 되어 버린다. 켜졌을 때만 싣는다 */
+    freeCancellation: query.freeCancellation ? true : undefined,
+    checkInBefore: query.checkInBefore ?? undefined,
+    checkOutAfter: query.checkOutAfter ?? undefined,
+    page,
+    size: PAGE_SIZE,
+  };
+}
+
+/*
+ * 화면이 고른 조건으로 서버에서 끊어 받아 아래로 이어 붙인다.
+ * 조건이 바뀌면 쌓아 둔 것을 버리고 첫 페이지부터 다시 읽는다.
+ */
+export function useCandidateList(
+  code: string,
+  query: CandidateQuery,
+  enabled: boolean,
+): CandidateListView {
+  /* 조건을 객체로 비교하면 렌더마다 새 객체라 매번 다시 읽는다 */
+  const key = `${code}|${JSON.stringify(query)}`;
+
+  /*
+   * 어느 조건으로 받은 값인지 함께 담는다. 조건이 바뀐 직후에는 이전 조건의 목록이 남아 있는데,
+   * 그것을 그리면 잠깐 조건에 맞지 않는 카드가 보인다. 키가 다르면 렌더가 바로 낡았다고 안다.
+   */
+  const [data, setData] = useState<{
+    key: string;
+    pages: api.CandidatePage[];
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  const localState = useSyncExternalStore(
+    local.subscribeLocal,
+    local.readLocal,
+    local.localEmptyState,
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    api
+      .fetchCandidatePage(code, toParams(query, 0))
+      .then((first) => {
+        if (alive) setData({ key, pages: [first] });
+      })
+      .catch(() => {
+        if (alive) setData({ key, pages: [] });
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled]);
+
+  const fresh = data !== null && data.key === key;
+  const pages = fresh ? data.pages : [];
+  const last = pages.at(-1) ?? null;
+  const hasNext = last?.hasNext ?? false;
+
+  /* 목록 끝이 화면에 들어올 때마다 불린다. 이미 읽는 중이면 겹쳐 부르지 않는다 */
+  const loadMore = useCallback(() => {
+    if (last === null || !last.hasNext || loadingMore) return;
+    setLoadingMore(true);
+    api
+      .fetchCandidatePage(code, toParams(query, last.page + 1))
+      .then((next) =>
+        /* 다 읽는 사이 조건이 바뀌었으면 그 결과는 버린다 */
+        setData((current) =>
+          current === null || current.key !== key
+            ? current
+            : { key, pages: [...current.pages, next] },
+        ),
+      )
+      .catch(() => undefined)
+      .finally(() => setLoadingMore(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, key, last, loadingMore]);
+
+  const reload = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      setData({
+        key,
+        pages: [await api.fetchCandidatePage(code, toParams(query, 0))],
+      });
+    } catch {
+      setData({ key, pages: [] });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, key, enabled]);
+
+  const server = pages.flatMap((page) => page.candidates).map(toCandidate);
+
+  /*
+   * 직접 입력 후보는 이 브라우저에만 있어 서버 정렬·필터를 타지 못한다.
+   * 체크인 시각도 취소정책도 없으므로, 조건을 걸었을 때 보여주면 조건에 맞는다고 거짓말하는 셈이다.
+   * 조건이 없을 때만 맨 위에 둔다.
+   */
+  const manual = hasFilter(query)
+    ? []
+    : (localState.manual[code] ?? []).map((candidate) => ({
+        ...candidate,
+        likedBy: localState.likes[candidate.id] ?? [],
+      }));
+
+  return {
+    candidates: [...manual, ...server],
+    total: (last?.totalElements ?? 0) + manual.length,
+    hasNext,
+    loading: enabled && !fresh,
+    loadingMore,
+    loadMore,
     reload,
   };
 }
@@ -314,6 +481,9 @@ export function addManualCandidate(
     checkOutUntil: null,
     freeCancellation: false,
     cancelPolicy: "직접 확인 필요",
+    // 직접 입력은 숙소명·방 이름·총액만 받는다. 나머지는 물어볼 곳이 없다
+    amenities: [],
+    benefit: null,
     soldOut: false,
     registrant: { userId: me.id, nickname: me.nickname },
     registeredAt: new Date().toISOString(),

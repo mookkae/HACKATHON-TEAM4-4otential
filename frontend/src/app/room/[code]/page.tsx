@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { CandidateCard, RoomOptionRow } from "@/components/CandidateCard";
 import { CoachMarks } from "@/components/CoachMarks";
 import {
@@ -18,16 +18,20 @@ import {
   TextInput,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatRange, priceForSort } from "@/lib/format";
+import { formatRange } from "@/lib/format";
 import { useClipboardLink } from "@/lib/paste";
 import { SAMPLE_LINKS } from "@/lib/samples";
 import {
   addManualCandidate,
+  EMPTY_QUERY,
+  hasFilter,
   previewLink,
   registerCandidates,
   toggleLike,
   useBoard,
+  useCandidateList,
   useMe,
+  type CandidateQuery,
 } from "@/lib/store";
 import { PLATFORM_LABEL, type Preview } from "@/lib/types";
 
@@ -38,9 +42,128 @@ type Stage =
   | { kind: "error"; message: string }
   | { kind: "manual" }
   | { kind: "select"; preview: Preview }
-  | { kind: "saving" };
+  | { kind: "saving" }
+  | { kind: "sort" }
+  | { kind: "filter" };
 
-type Sort = "latest" | "cheapest";
+const SORT_LABEL: Record<CandidateQuery["sort"], string> = {
+  LATEST: "최신 등록순",
+  PRICE_LOW: "낮은 가격순",
+};
+
+/*
+ * 피그마의 칩이 "체크인 3시 이전", "체크아웃 11시 이후" 로 시 단위라 분은 고르게 하지 않는다.
+ * 이른 체크인과 늦은 체크아웃이 실제로 갈리는 구간만 남겼다.
+ */
+const CHECK_IN_CHOICES = ["14:00", "15:00", "16:00"] as const;
+const CHECK_OUT_CHOICES = ["10:00", "11:00", "12:00"] as const;
+
+/** "15:00" → "3시" */
+function hourLabel(time: string): string {
+  const hour = Number(time.slice(0, 2));
+  return `${hour > 12 ? hour - 12 : hour}시`;
+}
+
+/** 걸린 조건 하나. 누르면 그 조건만 풀린다 */
+function FilterChip({
+  label,
+  onRemove,
+}: {
+  label: string;
+  onRemove: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      aria-label={`${label} 조건 해제`}
+      className="flex min-h-8 items-center gap-1 rounded-full border border-accent bg-brand-soft px-3 text-[13px] font-semibold text-accent active:opacity-70"
+    >
+      {label}
+      <span aria-hidden className="text-[15px] leading-none">
+        ×
+      </span>
+    </button>
+  );
+}
+
+/** 시각 조건 한 줄. 같은 값을 다시 누르면 조건이 풀린다 */
+function TimeChoiceField({
+  label,
+  suffix,
+  choices,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  suffix: string;
+  choices: readonly string[];
+  selected: string | null;
+  onSelect: (value: string | null) => void;
+}) {
+  return (
+    <Field label={`${label} 시각`}>
+      <ul className="flex flex-wrap gap-2">
+        {choices.map((value) => (
+          <li key={value}>
+            <button
+              type="button"
+              onClick={() => onSelect(selected === value ? null : value)}
+              aria-pressed={selected === value}
+              className={`min-h-11 rounded-full border px-3 text-[13px] font-semibold active:opacity-70 ${
+                selected === value
+                  ? "border-accent bg-brand-soft text-accent"
+                  : "border-line text-muted"
+              }`}
+            >
+              {hourLabel(value)} {suffix}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Field>
+  );
+}
+
+/*
+ * 목록 끝. 이 자리가 화면에 들어오면 다음 페이지를 부른다.
+ * 스크롤 위치를 재지 않고 관찰자에게 맡겨야 목록이 길어져도 비용이 늘지 않는다.
+ */
+function ListEnd({
+  hasNext,
+  loading,
+  onReach,
+}: {
+  hasNext: boolean;
+  loading: boolean;
+  onReach: () => void;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const target = ref.current;
+    if (!hasNext || target === null) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onReach();
+      },
+      /* 바닥에 완전히 닿기 전에 미리 부른다. 손을 떼지 않고 이어 보게 된다 */
+      { rootMargin: "200px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasNext, onReach]);
+
+  if (!hasNext) return null;
+
+  return (
+    <div ref={ref} className="pb-6" aria-hidden={!loading}>
+      <div className="h-24 animate-pulse rounded-2xl bg-surface" />
+      <span className="sr-only">{loading ? "더 불러오는 중" : ""}</span>
+    </div>
+  );
+}
 
 export default function BoardPage({
   params,
@@ -52,8 +175,23 @@ export default function BoardPage({
   const shared = typeof add === "string" ? add : "";
   const router = useRouter();
   const { me } = useMe();
-  const { board, candidates, events, loading, error, joined, reload } =
-    useBoard(code);
+  /* 목록은 useCandidateList 가 끊어 받으므로 여기서는 방 정보만 받는다 */
+  const {
+    board,
+    events,
+    loading,
+    error,
+    joined,
+    reload: reloadBoard,
+  } = useBoard(code, { withCandidates: false });
+
+  const [query, setQuery] = useState<CandidateQuery>(EMPTY_QUERY);
+  const list = useCandidateList(code, query, board !== null);
+  const candidates = list.candidates;
+
+  const reload = async () => {
+    await Promise.all([reloadBoard(), list.reload()]);
+  };
 
   /* 공유로 들어왔으면 입력 시트를 링크가 채워진 채로 연다 */
   const [stage, setStage] = useState<Stage>(
@@ -61,7 +199,6 @@ export default function BoardPage({
   );
   const [url, setUrl] = useState(shared);
   const [picked, setPicked] = useState<string[]>([]);
-  const [sort, setSort] = useState<Sort>("latest");
   const [manual, setManual] = useState({ name: "", room: "", price: "" });
   const [pasteFailed, setPasteFailed] = useState(false);
 
@@ -133,12 +270,7 @@ export default function BoardPage({
   }
 
   const nights = board.nights;
-
-  const sorted = [...candidates].sort((a, b) =>
-    sort === "latest"
-      ? b.registeredAt.localeCompare(a.registeredAt)
-      : priceForSort(a) - priceForSort(b),
-  );
+  const filtered = hasFilter(query);
 
   /* 서버가 골룸방 날짜·인원으로 외부 사이트를 조회한다. 링크에 실린 날짜는 쓰이지 않는다 */
   const load = async (target: string) => {
@@ -277,50 +409,207 @@ export default function BoardPage({
           </button>
         ) : null}
 
+        {/*
+          조건 칩. 피그마는 조건이 걸리면 "필터 조건 선택" 칩이 사라져 다시 들어갈 길이 없는데,
+          그러면 한 번 건 조건을 풀 수 없다. 칩을 눌러 해제하고 마지막 칩으로 다시 열게 한다
+        */}
+        <ul className="flex flex-wrap items-center gap-2 pb-3">
+          {query.freeCancellation ? (
+            <li>
+              <FilterChip
+                label="무료취소만"
+                onRemove={() =>
+                  setQuery({ ...query, freeCancellation: false })
+                }
+              />
+            </li>
+          ) : null}
+          {query.checkInBefore ? (
+            <li>
+              <FilterChip
+                label={`체크인 ${hourLabel(query.checkInBefore)} 이전`}
+                onRemove={() => setQuery({ ...query, checkInBefore: null })}
+              />
+            </li>
+          ) : null}
+          {query.checkOutAfter ? (
+            <li>
+              <FilterChip
+                label={`체크아웃 ${hourLabel(query.checkOutAfter)} 이후`}
+                onRemove={() => setQuery({ ...query, checkOutAfter: null })}
+              />
+            </li>
+          ) : null}
+          <li>
+            <button
+              type="button"
+              onClick={() => setStage({ kind: "filter" })}
+              className="min-h-8 rounded-full border border-line px-3 text-[13px] text-muted active:bg-surface"
+            >
+              {filtered ? "조건 바꾸기" : "필터 조건 선택"}
+            </button>
+          </li>
+        </ul>
+
         <div className="flex items-center justify-between border-t border-line pt-3">
           <p className="text-[14px] font-bold">
-            등록된 숙소 후보 {candidates.length}개
+            {filtered
+              ? `조건에 맞는 숙소 ${list.total}개`
+              : `등록된 숙소 후보 ${list.total}개`}
           </p>
           <button
             type="button"
-            onClick={() => setSort(sort === "latest" ? "cheapest" : "latest")}
+            onClick={() => setStage({ kind: "sort" })}
             className="min-h-11 text-[13px] text-muted active:opacity-60"
           >
-            {sort === "latest" ? "최신순" : "낮은 가격순"} ▾
+            {SORT_LABEL[query.sort]} ▾
           </button>
         </div>
 
-        {sorted.length === 0 ? (
+        {candidates.length === 0 && !list.loading ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 pb-24 text-center">
-            <p className="text-[15px] font-semibold">아직 후보가 없어요</p>
-            <p className="text-[13px] leading-relaxed text-muted">
-              마음에 든 숙소 링크를 붙여넣으면
-              <br />
-              같은 기준으로 정리해 드려요
-            </p>
+            {filtered ? (
+              <>
+                <p className="text-[15px] font-semibold">
+                  조건에 맞는 숙소가 없어요
+                </p>
+                <p className="text-[13px] leading-relaxed text-muted">
+                  조건을 줄이면 더 많은 후보를 볼 수 있어요
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setQuery({ ...EMPTY_QUERY, sort: query.sort })}
+                  className="mt-1 min-h-11 rounded-full border border-line px-4 text-[13px] font-semibold active:bg-surface"
+                >
+                  조건 모두 해제
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-[15px] font-semibold">아직 후보가 없어요</p>
+                <p className="text-[13px] leading-relaxed text-muted">
+                  마음에 든 숙소 링크를 붙여넣으면
+                  <br />
+                  같은 기준으로 정리해 드려요
+                </p>
+              </>
+            )}
           </div>
         ) : (
-          <ul className="space-y-3 pb-4">
-            {sorted.map((candidate) => (
-              <li key={candidate.id}>
-                <CandidateCard
-                  candidate={candidate}
-                  nights={nights}
-                  liked={me ? candidate.likedBy.includes(me.id) : false}
-                  onOpen={() =>
-                    router.push(`/room/${code}/candidate/${candidate.id}`)
-                  }
-                  onToggleLike={() =>
-                    me ? toggleLike(candidate.id, me.id) : undefined
-                  }
-                />
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="space-y-3 pb-4">
+              {candidates.map((candidate) => (
+                <li key={candidate.id}>
+                  <CandidateCard
+                    candidate={candidate}
+                    nights={nights}
+                    liked={me ? candidate.likedBy.includes(me.id) : false}
+                    onOpen={() =>
+                      router.push(`/room/${code}/candidate/${candidate.id}`)
+                    }
+                    onToggleLike={() =>
+                      me ? toggleLike(candidate.id, me.id) : undefined
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+            <ListEnd
+              hasNext={list.hasNext}
+              loading={list.loadingMore}
+              onReach={list.loadMore}
+            />
+          </>
         )}
       </Body>
 
       <TabBar code={code} active="board" />
+
+      {/* 피그마에는 트리거만 있고 펼친 모습이 없어, 숙소 추가와 같은 바텀 시트로 맞췄다 */}
+      <Sheet
+        open={stage.kind === "sort"}
+        onClose={() => setStage({ kind: "closed" })}
+        title="정렬 기준"
+      >
+        <ul className="space-y-1 pb-2">
+          {(["LATEST", "PRICE_LOW"] as const).map((value) => (
+            <li key={value}>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery({ ...query, sort: value });
+                  setStage({ kind: "closed" });
+                }}
+                aria-pressed={query.sort === value}
+                className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3 text-left text-[15px] active:bg-surface ${
+                  query.sort === value ? "font-bold text-accent" : ""
+                }`}
+              >
+                {SORT_LABEL[value]}
+                {query.sort === value ? <span aria-hidden>✓</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+
+      <Sheet
+        open={stage.kind === "filter"}
+        onClose={() => setStage({ kind: "closed" })}
+        title="필터 조건"
+      >
+        <Field label="취소 정책">
+          <button
+            type="button"
+            onClick={() =>
+              setQuery({
+                ...query,
+                freeCancellation: !query.freeCancellation,
+              })
+            }
+            aria-pressed={query.freeCancellation}
+            className={`min-h-11 rounded-full border px-4 text-[13px] font-semibold active:opacity-70 ${
+              query.freeCancellation
+                ? "border-accent bg-brand-soft text-accent"
+                : "border-line text-muted"
+            }`}
+          >
+            무료취소 가능한 숙소만
+          </button>
+        </Field>
+
+        {/* 시각을 읽지 못한 후보는 조건을 걸면 빠진다. 모르는 것을 맞다고 볼 수 없기 때문이다 */}
+        <TimeChoiceField
+          label="체크인"
+          suffix="이전"
+          choices={CHECK_IN_CHOICES}
+          selected={query.checkInBefore}
+          onSelect={(value) => setQuery({ ...query, checkInBefore: value })}
+        />
+        <TimeChoiceField
+          label="체크아웃"
+          suffix="이후"
+          choices={CHECK_OUT_CHOICES}
+          selected={query.checkOutAfter}
+          onSelect={(value) => setQuery({ ...query, checkOutAfter: value })}
+        />
+
+        <div className="flex gap-2 pt-4">
+          <span className="flex-1">
+            <Button
+              variant="outline"
+              onClick={() => setQuery({ ...EMPTY_QUERY, sort: query.sort })}
+            >
+              조건 해제
+            </Button>
+          </span>
+          <span className="flex-1">
+            <Button onClick={() => setStage({ kind: "closed" })}>
+              {list.loading ? "적용 중…" : `${list.total}개 보기`}
+            </Button>
+          </span>
+        </div>
+      </Sheet>
 
       <Sheet
         open={stage.kind === "input"}

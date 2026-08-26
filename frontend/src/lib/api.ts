@@ -207,11 +207,19 @@ export function fetchCandidatePage(
   return request<CandidatePage>(`/boards/${code}/candidates${suffix}`);
 }
 
-/* 정렬과 필터를 쓰지 않는 화면은 한 페이지만 받아 배열로 쓴다 */
+/*
+ * 투표 화면처럼 후보가 전부 필요한 곳이 쓴다.
+ * 한 페이지만 받으면 후보가 상한을 넘는 방에서 뒤쪽이 소리 없이 빠지므로 끝까지 이어 받는다.
+ */
 export async function fetchCandidates(code: string): Promise<ServerCandidate[]> {
-  const page = await fetchCandidatePage(code);
+  const size = 50;
+  const all: ServerCandidate[] = [];
 
-  return page.candidates;
+  for (let page = 0; ; page++) {
+    const received = await fetchCandidatePage(code, { page, size });
+    all.push(...received.candidates);
+    if (!received.hasNext) return all;
+  }
 }
 
 export function removeCandidate(code: string, id: number): Promise<void> {
