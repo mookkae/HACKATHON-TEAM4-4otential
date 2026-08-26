@@ -101,9 +101,10 @@ export function DeviceFrame({ children }: { children: ReactNode }) {
  * 캐릭터는 Figma 원본을 내보낼 수 없어 같은 형태로 다시 그렸다.
  * public/character.png 를 두면 그 이미지가 위에 덮여 원본이 뜬다.
  */
+/* 실제로 그려지는 획들은 65~219, 44~141 범위에 있어 0 0 220 170 기준으로는 오른쪽으로 치우쳐 보인다. 그 영역이 상자 중앙에 오도록 시작점을 옮겨 잡는다 */
 function HouseMascot() {
   return (
-    <svg viewBox="0 0 220 170" className="h-full w-full" aria-hidden>
+    <svg viewBox="32 7.5 220 170" className="h-full w-full" aria-hidden>
       {/* 오른쪽 위로 튀는 반짝임 */}
       <g
         stroke="var(--brand)"
