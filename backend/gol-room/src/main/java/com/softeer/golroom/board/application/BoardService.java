@@ -14,6 +14,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -32,6 +34,7 @@ public class BoardService {
     private final BoardMemberRepository boardMemberRepository;
     private final UserService userService;
     private final ApplicationEventPublisher eventPublisher;
+    private final Clock clock;
 
     @Transactional
     public BoardInfo create(String userToken, BoardCreateCommand command) {
@@ -39,7 +42,8 @@ public class BoardService {
 
         Board board = boardRepository.save(Board.of(
                 issueCode(), command.name(),
-                command.startDate(), command.endDate(), command.headcount(), owner));
+                TravelPeriod.of(command.startDate(), command.endDate()),
+                command.headcount(), owner, LocalDate.now(clock)));
 
         // 만든 사람이 참여자 목록에 없으면 방을 만들자마자 참여자가 0 명으로 보인다
         boardMemberRepository.save(BoardMember.of(board, owner, owner.getNickname()));
@@ -93,7 +97,21 @@ public class BoardService {
     // 후보 등록·삭제도 참여자만 할 수 있어 같은 검사가 candidate 도메인에서 다시 필요하다.
     // BoardMember 를 밖으로 내보내지 않고 여기서 판정한 뒤 BoardInfo 만 돌려준다
     public BoardInfo findAsMember(String code, String userToken) {
+        return memberView(findByCode(code), userToken);
+    }
+
+    // 여행이 끝난 방은 조회만 된다. 지난 날짜로 숙소 조회 URL 을 만들면 플랫폼이 오류 대신
+    // 그럴듯한 가격을 돌려주기 때문에, 외부를 다시 읽는 경로는 여기서 먼저 막는다
+    public BoardInfo findOngoingAsMember(String code, String userToken) {
         Board board = findByCode(code);
+        // 참여자 검사가 먼저다. 참여하지 않은 사람에게 방의 일정 상태까지 알려주지 않는다
+        BoardInfo info = memberView(board, userToken);
+
+        board.ensureOngoingOn(LocalDate.now(clock));
+        return info;
+    }
+
+    private BoardInfo memberView(Board board, String userToken) {
         User user = userService.getByToken(userToken);
         BoardInfo info = info(board);
 

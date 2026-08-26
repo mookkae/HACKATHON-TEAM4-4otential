@@ -33,7 +33,7 @@ public class RoomCandidateService {
     private final AccommodationReaders readers;
 
     public PreviewInfo preview(String code, String userToken, String rawUrl) {
-        BoardInfo board = boardService.findAsMember(code, userToken);
+        BoardInfo board = boardService.findOngoingAsMember(code, userToken);
         AccommodationLink link = AccommodationLink.parse(rawUrl);
 
         return PreviewInfo.of(link, readers.of(link.platform()).read(link, stayQuery(board)));
@@ -42,7 +42,7 @@ public class RoomCandidateService {
     @Transactional
     public List<CandidateInfo> registerFromLink(String code, String userToken,
                                                 LinkRegisterCommand command) {
-        BoardInfo board = boardService.findAsMember(code, userToken);
+        BoardInfo board = boardService.findOngoingAsMember(code, userToken);
         Long userId = userService.identify(userToken).id();
         AccommodationLink link = AccommodationLink.parse(command.url());
         StayQuery query = stayQuery(board);
@@ -80,7 +80,7 @@ public class RoomCandidateService {
 
     @Transactional
     public void remove(String code, String userToken, Long candidateId) {
-        BoardInfo board = boardService.findAsMember(code, userToken);
+        BoardInfo board = boardService.findOngoingAsMember(code, userToken);
         Long userId = userService.identify(userToken).id();
 
         // 다른 골룸방의 후보 id 를 넣어 남의 카드를 지우지 못하도록 boardCode 로 한 번 더 거른다

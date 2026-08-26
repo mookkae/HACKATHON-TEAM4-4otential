@@ -14,6 +14,7 @@ public record BoardSummaryInfo(
     public static BoardSummaryInfo from(Board board) {
         return new BoardSummaryInfo(
                 board.getCode(), board.getName(),
-                board.getStartDate(), board.getEndDate(), board.getHeadcount());
+                board.getPeriod().startDate(), board.getPeriod().endDate(),
+                board.getHeadcount());
     }
 }

@@ -10,6 +10,7 @@ import com.softeer.golroom.board.domain.BoardMember;
 import com.softeer.golroom.board.domain.BoardMemberRepository;
 import com.softeer.golroom.board.domain.BoardRepository;
 import com.softeer.golroom.board.domain.InviteCode;
+import com.softeer.golroom.board.domain.TravelPeriod;
 import com.softeer.golroom.board.domain.event.MemberJoined;
 import com.softeer.golroom.notification.domain.Notification;
 import com.softeer.golroom.notification.domain.NotificationRepository;
@@ -95,6 +96,7 @@ class NotificationEventListenerIntegrationTest extends IntegrationTestSupport {
     private Board board(User owner) {
         return boardRepository.save(Board.of(
                 InviteCode.issue(), "제주여행",
-                LocalDate.now().plusDays(1), LocalDate.now().plusDays(3), 4, owner));
+                TravelPeriod.of(LocalDate.now().plusDays(1), LocalDate.now().plusDays(3)),
+                4, owner, LocalDate.now()));
     }
 }

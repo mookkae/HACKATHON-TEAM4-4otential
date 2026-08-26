@@ -27,6 +27,8 @@ export default function NewBoardPage() {
   /* 서버에는 오늘이 없으므로 기본 날짜는 클라이언트 스냅샷으로 읽고, 사용자가 고르면 그 값이 이긴다 */
   const [pickedStart, setPickedStart] = useState<string | null>(null);
   const [pickedEnd, setPickedEnd] = useState<string | null>(null);
+  /* 서버가 지난 날짜 체크인을 400 으로 거절하므로 달력에서도 오늘 앞은 고르지 못하게 한다 */
+  const today = useDateFromToday(0);
   const defaultStart = useDateFromToday(1);
   const defaultEnd = useDateFromToday(3);
   const startDate = pickedStart ?? defaultStart;
@@ -83,6 +85,7 @@ export default function NewBoardPage() {
             <input
               type="date"
               value={startDate}
+              min={today}
               onChange={(event) => setPickedStart(event.target.value)}
               className="min-h-12 flex-1 rounded-xl border border-line px-3 outline-none focus:border-foreground"
             />

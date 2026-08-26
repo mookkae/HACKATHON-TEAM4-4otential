@@ -2,6 +2,7 @@ package com.softeer.golroom.board.presentation;
 
 import com.softeer.golroom.support.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,14 +46,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>
  * 10. 닉네임 변경
  * 이미 참여한 사람이 다른 닉네임으로 다시 들어오면 그 방에서의 닉네임이 바뀐다
+ * <p>
+ * 11. 지난 날짜
+ * 지난 날짜로는 방을 만들 수 없다. 그 방으로는 숙소 가격이 거짓으로 나온다
  */
 @DisplayName("골룸방 생성과 참여 통합 테스트")
 class BoardIntegrationTest extends IntegrationTestSupport {
 
     private static final String COOKIE_NAME = "gr_uid";
+    // 박아 둔 날짜는 그 날이 지나면 '지난 날짜' 가 되어 방 생성이 막힌다
+    private static final LocalDate START = LocalDate.now().plusDays(30);
+    private static final LocalDate END = START.plusDays(2);
     private static final String CREATE_BODY = """
-            {"name":"경주 먹방팟","startDate":"2026-09-10","endDate":"2026-09-12","headcount":4}
-            """;
+            {"name":"경주 먹방팟","startDate":"%s","endDate":"%s","headcount":4}
+            """.formatted(START, END);
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -179,8 +186,8 @@ class BoardIntegrationTest extends IntegrationTestSupport {
                         .cookie(owner)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"name":"경주 먹방팟","startDate":"2026-09-10","endDate":"2026-09-12","headcount":2}
-                                """))
+                                {"name":"경주 먹방팟","startDate":"%s","endDate":"%s","headcount":2}
+                                """.formatted(START, END)))
                 .andExpect(status().isCreated())
                 .andReturn();
         String code = readCode(created);
@@ -268,6 +275,24 @@ class BoardIntegrationTest extends IntegrationTestSupport {
                         .content("{\"nickname\":\"김골룸\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("DUPLICATE_NICKNAME"));
+    }
+
+    @Test
+    @DisplayName("시나리오 11 : 지난 날짜로는 방을 만들 수 없다")
+    void scenario11_RejectsPastStartDate() throws Exception {
+        // given : 어제 체크인하는 일정
+        Cookie owner = register("김골룸");
+        String body = """
+                {"name":"경주 먹방팟","startDate":"%s","endDate":"%s","headcount":4}
+                """.formatted(LocalDate.now().minusDays(1), LocalDate.now().plusDays(1));
+
+        // when & then : 숙소 사이트가 막아둔 달력을 우회하지 못하도록 서버에서도 막는다
+        mockMvc.perform(post("/api/boards")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PAST_START_DATE"));
     }
 
     private org.springframework.test.web.servlet.ResultActions join(

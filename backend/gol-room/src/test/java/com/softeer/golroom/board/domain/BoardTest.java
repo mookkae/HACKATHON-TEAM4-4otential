@@ -5,54 +5,71 @@ import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.domain.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BoardTest {
 
     private static final User OWNER = User.of("김골룸");
     private static final InviteCode CODE = InviteCode.issue();
+    private static final TravelPeriod PERIOD =
+            TravelPeriod.of(LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 12));
 
-    // 숙소 조회 URL 이 이 값으로 만들어진다. 박 수가 틀리면 모든 후보의 가격이 틀린다
-    @DisplayName("여행 일정에서 숙박 일수를 센다")
-    @ParameterizedTest(name = "{0} 부터 {1} 까지면 {2}박")
-    @CsvSource({
-            // 하루만 묵는 가장 흔한 경우
-            "2026-09-10, 2026-09-11, 1",
-            // 주말 2박
-            "2026-09-10, 2026-09-12, 2",
-            // 달을 넘어가도 날짜 차이로 센다
-            "2026-09-29, 2026-10-02, 3"
-    })
-    void countsNights(LocalDate startDate, LocalDate endDate, int expected) {
-        // given & when
-        Board board = Board.of(CODE, "경주 먹방팟", startDate, endDate, 4, OWNER);
+    // 지난 날짜로 만든 방은 숙소 사이트가 막아둔 달력을 우회해 조회 URL 을 만들게 되고,
+    // 사이트는 오류 대신 아무 값이나 돌려준다. 그 가격이 후보 카드에 진짜처럼 남는다
+    @DisplayName("체크인이 오늘보다 앞서면 골룸방을 만들 수 없다")
+    @Test
+    void rejectsPastStartDate() {
+        // given : 어제 체크인하는 일정
+        LocalDate today = LocalDate.of(2026, 9, 10);
+        TravelPeriod past = TravelPeriod.of(today.minusDays(1), today.plusDays(1));
 
-        // then
-        assertThat(board.nights()).isEqualTo(expected);
+        // when & then
+        assertThatThrownBy(() -> Board.of(CODE, "경주 먹방팟", past, 4, OWNER, today))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(BoardErrorCode.PAST_START_DATE.message());
     }
 
-    // 체크아웃이 체크인보다 이르면 야놀자 조회가 빈 결과로 돌아와 원인을 찾기 어려워진다
-    @DisplayName("체크아웃이 체크인보다 늦지 않으면 만들 수 없다")
-    @ParameterizedTest(name = "{0} 부터 {1} 까지")
-    @CsvSource({
-            // 같은 날은 숙박이 아니다
-            "2026-09-10, 2026-09-10",
-            // 뒤집힌 입력
-            "2026-09-12, 2026-09-10"
-    })
-    void rejectsInvalidPeriod(LocalDate startDate, LocalDate endDate) {
-        // when & then
-        assertThatThrownBy(() -> Board.of(CODE, "경주 먹방팟", startDate, endDate, 4, OWNER))
+    @DisplayName("오늘 체크인하는 골룸방은 만들 수 있다")
+    @Test
+    void acceptsTodayStartDate() {
+        // given : 오늘 출발해서 내일 돌아오는 일정
+        LocalDate today = LocalDate.of(2026, 9, 10);
+        TravelPeriod fromToday = TravelPeriod.of(today, today.plusDays(1));
+
+        // when
+        Board board = Board.of(CODE, "경주 먹방팟", fromToday, 4, OWNER, today);
+
+        // then
+        assertThat(board.getPeriod().startDate()).isEqualTo(today);
+    }
+
+    // 끝난 방에 후보를 올리면 지난 날짜로 조회 URL 이 만들어지고, 숙소 사이트는
+    // 오류 대신 아무 값이나 돌려준다. 카드에는 그 값이 진짜 가격처럼 남는다
+    @DisplayName("여행이 끝난 방은 쓰기를 거절한다")
+    @Test
+    void rejectsWriteAfterTravelEnded() {
+        // given : 9월 10일부터 12일까지 여행하는 방
+        Board board = board();
+
+        // when & then : 체크아웃 다음 날
+        assertThatThrownBy(() -> board.ensureOngoingOn(LocalDate.of(2026, 9, 13)))
                 .isInstanceOf(BusinessException.class)
-                .hasMessage(BoardErrorCode.INVALID_PERIOD.message());
+                .hasMessage(BoardErrorCode.BOARD_ENDED.message());
+    }
+
+    @DisplayName("체크아웃 당일에는 아직 쓸 수 있다")
+    @Test
+    void allowsWriteOnCheckOutDay() {
+        // given & when & then : 정산과 코멘트가 그날까지 오간다
+        assertThatCode(() -> board().ensureOngoingOn(LocalDate.of(2026, 9, 12)))
+                .doesNotThrowAnyException();
     }
 
     @DisplayName("결제수단을 바꾸면 앞서 고른 값은 남지 않는다")
@@ -78,7 +95,6 @@ class BoardTest {
     }
 
     private Board board() {
-        return Board.of(CODE, "경주 먹방팟",
-                LocalDate.of(2026, 9, 10), LocalDate.of(2026, 9, 12), 4, OWNER);
+        return Board.of(CODE, "경주 먹방팟", PERIOD, 4, OWNER, LocalDate.of(2026, 9, 1));
     }
 }

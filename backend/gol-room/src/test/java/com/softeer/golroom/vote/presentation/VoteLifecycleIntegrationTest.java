@@ -12,6 +12,7 @@ import com.softeer.golroom.infrastructure.candidate.Candidate;
 import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import java.util.List;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,9 +35,12 @@ import tools.jackson.databind.ObjectMapper;
 @DisplayName("투표 전체 흐름 회귀 테스트")
 class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
 
+    // 박아 둔 날짜는 그 날이 지나면 '지난 날짜' 가 되어 방 생성이 막힌다
+    private static final LocalDate START = LocalDate.now().plusDays(30);
+    private static final LocalDate END = START.plusDays(2);
     private static final String CREATE_BOARD_BODY = """
-            {"name":"경주 먹방팟","startDate":"2026-09-10","endDate":"2026-09-12","headcount":4}
-            """;
+            {"name":"경주 먹방팟","startDate":"%s","endDate":"%s","headcount":4}
+            """.formatted(START, END);
 
     @Autowired
     private ObjectMapper objectMapper;

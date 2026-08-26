@@ -34,8 +34,8 @@ public record BoardInfo(
         return new BoardInfo(
                 board.getCode(),
                 board.getName(),
-                board.getStartDate(),
-                board.getEndDate(),
+                board.getPeriod().startDate(),
+                board.getPeriod().endDate(),
                 board.nights(),
                 board.getHeadcount(),
                 board.getOwner().getId(),

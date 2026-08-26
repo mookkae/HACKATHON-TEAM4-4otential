@@ -8,9 +8,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.softeer.golroom.candidate.infrastructure.FixturePageLoader;
 import com.softeer.golroom.support.IntegrationTestSupport;
+import com.softeer.golroom.support.MutableClock;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
 import java.util.List;
 import org.hamcrest.Matchers;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,9 +62,12 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 12. 한 요청에 같은 방이 두 번
  * 체크박스를 두 번 눌러 같은 방이 겹쳐 와도 카드는 한 장만 생긴다
+ * <p>
+ * 13. 여행이 끝난 방
+ * 체크아웃이 지나면 후보를 새로 올리거나 지울 수 없고 목록만 남는다
  */
 @DisplayName("링크 후보 등록 통합 테스트")
-@Import(FixturePageLoader.Config.class)
+@Import({FixturePageLoader.Config.class, MutableClock.Config.class})
 class LinkCandidateIntegrationTest extends IntegrationTestSupport {
 
     private static final String COOKIE_NAME = "gr_uid";
@@ -75,6 +81,14 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private MutableClock clock;
+
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
 
     @Test
     @DisplayName("시나리오 1 : 여기어때 링크를 넣으면 방 목록이 뜬다")
@@ -359,6 +373,39 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.candidates.length()").value(2))
                 .andExpect(jsonPath("$.candidates[*].platform",
                         Matchers.containsInAnyOrder("YEOGI", "YANOLJA")));
+    }
+
+    @Test
+    @DisplayName("시나리오 13 : 여행이 끝난 방에서는 후보를 올리거나 지울 수 없고 목록만 남는다")
+    void scenario13_EndedBoardIsReadOnly() throws Exception {
+        // given : 여행 중에 후보를 하나 올려 둔 방
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoomOf(owner, code, YEOGI_URL);
+
+        // when : 체크아웃(2026-09-11) 다음 날로 넘어간다
+        clock.moveTo(LocalDate.of(2026, 9, 12));
+
+        // then : 지난 날짜로 숙소를 다시 읽는 경로가 막힌다
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/preview")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"" + YANOLJA_URL + "\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BOARD_ENDED"));
+
+        // then : 이미 올라온 카드는 기록으로 남으므로 목록은 그대로 보인다
+        MvcResult listed = mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.candidates.length()").value(1))
+                .andReturn();
+        long candidateId = objectMapper.readTree(listed.getResponse().getContentAsString())
+                .get("candidates").get(0).get("id").asLong();
+
+        // then : 지우는 것도 막는다. 끝난 여행의 기록이 사라지면 정산 근거가 없어진다
+        mockMvc.perform(delete("/api/boards/" + code + "/candidates/" + candidateId).cookie(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("BOARD_ENDED"));
     }
 
     private void registerFirstRoomOf(Cookie cookie, String code, String url) throws Exception {

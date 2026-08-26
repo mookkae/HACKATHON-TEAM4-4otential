@@ -12,6 +12,7 @@ import com.softeer.golroom.infrastructure.candidate.Candidate;
 import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import com.softeer.golroom.vote.presentation.response.VoteResponse;
+import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -150,9 +151,10 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
     }
 
     private String createBoard(String hostToken) throws Exception {
+        // 박아 둔 날짜는 그 날이 지나면 '지난 날짜' 가 되어 방 생성이 막힌다
         String createBoardBody = """
-                {"name":"경주 먹방팟","startDate":"2026-09-10","endDate":"2026-09-12","headcount":4}
-                """;
+                {"name":"경주 먹방팟","startDate":"%s","endDate":"%s","headcount":4}
+                """.formatted(LocalDate.now().plusDays(30), LocalDate.now().plusDays(32));
         MvcResult result = mockMvc.perform(post("/api/boards")
                         .param("me", hostToken)
                         .contentType(MediaType.APPLICATION_JSON)

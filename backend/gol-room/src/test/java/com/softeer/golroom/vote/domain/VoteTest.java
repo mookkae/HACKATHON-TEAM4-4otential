@@ -1,19 +1,22 @@
 package com.softeer.golroom.vote.domain;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.softeer.golroom.board.domain.Board;
 import com.softeer.golroom.board.domain.InviteCode;
+import com.softeer.golroom.board.domain.TravelPeriod;
 import com.softeer.golroom.user.domain.User;
-import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class VoteTest {
 
     private final Board board = Board.of(
-            InviteCode.issue(), "제주여행", LocalDate.now(), LocalDate.now().plusDays(2),
-            4, User.of("최화진"));
+            InviteCode.issue(), "제주여행",
+            TravelPeriod.of(LocalDate.now(), LocalDate.now().plusDays(2)),
+            4, User.of("김골룸"), LocalDate.now());
 
     @DisplayName("마감된 투표는 캐스팅할 수 없다")
     @Test

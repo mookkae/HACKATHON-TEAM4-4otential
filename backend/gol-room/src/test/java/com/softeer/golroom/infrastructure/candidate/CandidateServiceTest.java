@@ -7,6 +7,7 @@ import com.softeer.golroom.board.domain.BoardMember;
 import com.softeer.golroom.board.domain.BoardMemberRepository;
 import com.softeer.golroom.board.domain.BoardRepository;
 import com.softeer.golroom.board.domain.InviteCode;
+import com.softeer.golroom.board.domain.TravelPeriod;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import com.softeer.golroom.user.domain.User;
 import com.softeer.golroom.user.domain.UserRepository;
@@ -115,7 +116,8 @@ class CandidateServiceTest extends IntegrationTestSupport {
         User owner = userRepository.save(User.of("방장"));
         Board board = boardRepository.save(Board.of(
                 InviteCode.issue(), "제주여행",
-                LocalDate.now().plusDays(1), LocalDate.now().plusDays(3), 4, owner));
+                TravelPeriod.of(LocalDate.now().plusDays(1), LocalDate.now().plusDays(3)),
+                4, owner, LocalDate.now()));
         boardMemberRepository.save(BoardMember.of(board, owner, "방장닉네임"));
 
         // when

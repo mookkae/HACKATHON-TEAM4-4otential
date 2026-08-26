@@ -6,7 +6,6 @@ import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.domain.User;
 import jakarta.persistence.*;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -35,11 +34,8 @@ public class Board extends BaseTimeEntity {
     @Column(nullable = false, length = 10)
     private String name;
 
-    @Column(nullable = false)
-    private LocalDate startDate;
-
-    @Column(nullable = false)
-    private LocalDate endDate;
+    @Embedded
+    private TravelPeriod period;
 
     @Column(nullable = false)
     private int headcount;
@@ -58,27 +54,35 @@ public class Board extends BaseTimeEntity {
     @Column(name = "payment_method", nullable = false, length = 20)
     private Set<PaymentMethod> paymentMethods = new LinkedHashSet<>();
 
-    private Board(InviteCode code, String name, LocalDate startDate, LocalDate endDate,
-                  int headcount, User owner) {
+    private Board(InviteCode code, String name, TravelPeriod period, int headcount, User owner) {
         this.code = code.value();
         this.name = name;
-        this.startDate = startDate;
-        this.endDate = endDate;
+        this.period = period;
         this.headcount = headcount;
         this.owner = owner;
     }
 
-    public static Board of(InviteCode code, String name, LocalDate startDate, LocalDate endDate,
-                           int headcount, User owner) {
-        if (!endDate.isAfter(startDate)) {
-            throw new BusinessException(BoardErrorCode.INVALID_PERIOD);
+    // 지난 날짜는 값 자체의 문제가 아니라 "지금 만들 수 있는가"의 문제다.
+    // 시간이 흐르면 정상으로 만든 방도 과거가 되므로 이 검사는 생성 시점에만 있다
+    public static Board of(InviteCode code, String name, TravelPeriod period,
+                           int headcount, User owner, LocalDate today) {
+        if (period.startsBefore(today)) {
+            throw new BusinessException(BoardErrorCode.PAST_START_DATE);
         }
-        return new Board(code, name, startDate, endDate, headcount, owner);
+        return new Board(code, name, period, headcount, owner);
     }
 
     // 숙소 조회 URL 이 이 값으로 만들어진다. 가격이 총액이라 박 수가 곧 가격의 기준이다
     public int nights() {
-        return (int) ChronoUnit.DAYS.between(startDate, endDate);
+        return period.nights();
+    }
+
+    // 끝났다는 것은 저장된 상태가 아니라 오늘과 비교해 나오는 값이다. 플래그를 두면
+    // 그 값을 바꿔 줄 배치가 필요해지고, 배치가 밀리면 방이 잘못된 상태로 열려 있게 된다
+    public void ensureOngoingOn(LocalDate today) {
+        if (period.hasEndedOn(today)) {
+            throw new BusinessException(BoardErrorCode.BOARD_ENDED);
+        }
     }
 
     public void changePaymentMethods(Collection<PaymentMethod> methods) {
