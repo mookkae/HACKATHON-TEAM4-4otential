@@ -139,17 +139,23 @@ export function Dock({ children }: { children: ReactNode }) {
   );
 }
 
+/*
+ * lg 는 온보딩에서 쓴다. 그 화면들은 한 번에 하나만 물어보고 화면이 거의 비어 있어,
+ * 나머지 화면과 같은 크기로 두면 버튼이 화면에 떠 있는 것처럼 작아 보인다.
+ */
 export function Button({
   children,
   onClick,
   disabled,
   variant = "solid",
+  size = "md",
   type = "button",
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   variant?: "solid" | "outline" | "ghost";
+  size?: "md" | "lg";
   type?: "button" | "submit";
 }) {
   const styles = {
@@ -158,36 +164,61 @@ export function Button({
     outline: "border border-foreground active:bg-surface disabled:opacity-40",
     ghost: "text-muted active:bg-surface",
   }[variant];
+  const sizes = {
+    md: "min-h-12 text-[15px] font-semibold",
+    lg: "min-h-[60px] text-[18px] font-bold",
+  }[size];
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`min-h-12 w-full rounded-xl px-4 text-[15px] font-semibold transition-opacity ${styles}`}
+      className={`w-full rounded-xl px-4 transition-opacity ${sizes} ${styles}`}
     >
       {children}
     </button>
   );
 }
 
+/*
+ * hint 에 줄바꿈을 넣으면 그대로 두 줄로 나간다.
+ * 디자인이 끊어 놓은 자리가 있고, 폭에 맡기면 그 자리가 기기마다 달라진다.
+ */
 export function Field({
   label,
   hint,
+  size = "md",
   children,
 }: {
   label: string;
   hint?: string;
+  size?: "md" | "lg";
   children: ReactNode;
 }) {
+  const large = size === "lg";
   return (
-    <label className="block py-3">
-      <span className="text-[15px] font-semibold">{label}</span>
+    <label className={large ? "block" : "block py-3"}>
+      <span
+        className={
+          large
+            ? "text-[22px] font-medium leading-[2]"
+            : "text-[15px] font-semibold"
+        }
+      >
+        {label}
+      </span>
       {hint ? (
-        <span className="mt-1 block text-[13px] leading-relaxed text-muted">
+        <span
+          className={
+            large
+              ? "mt-3 block whitespace-pre-line text-[15px] leading-[1.4] text-muted"
+              : "mt-1 block whitespace-pre-line text-[13px] leading-relaxed text-muted"
+          }
+        >
           {hint}
         </span>
       ) : null}
-      <div className="mt-2">{children}</div>
+      <div className={large ? "mt-[21px]" : "mt-2"}>{children}</div>
     </label>
   );
 }
@@ -257,6 +288,7 @@ export function OptionGrid({ children }: { children: ReactNode }) {
   return <div className="grid grid-cols-3 gap-2">{children}</div>;
 }
 
+/* 디자인의 칸 높이는 38px 인데 44px 로 둔다. 손가락으로 누르는 것은 그보다 작으면 빗나간다 */
 export function OptionTile({
   children,
   selected,
@@ -271,9 +303,9 @@ export function OptionTile({
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`min-h-14 rounded-xl border px-2 text-[14px] leading-tight transition-colors ${
+      className={`min-h-11 rounded-xl border px-2 text-[14px] leading-tight transition-colors ${
         selected
-          ? "border-accent bg-brand-soft font-medium text-accent"
+          ? "border-brand-strong bg-brand-soft font-medium text-brand-strong"
           : "border-line text-muted active:bg-surface"
       }`}
     >
@@ -293,22 +325,28 @@ export function Stepper({
   min?: number;
   max?: number;
 }) {
+  /*
+   * 테두리는 숫자 칸에만 있다. 폭을 다 쓰는 상자로 두면 옆의 입력칸과 같은 무게로 보여
+   * 인원수도 타이핑하는 칸처럼 읽힌다. 여기서 할 수 있는 일은 하나씩 올리고 내리는 것뿐이다.
+   */
   return (
-    <div className="flex min-h-12 items-center justify-between rounded-xl border border-line px-2">
+    <div className="flex items-center gap-3">
       <button
         type="button"
         aria-label="인원 줄이기"
         onClick={() => onChange(Math.max(min, value - 1))}
-        className="size-11 rounded-full text-lg active:bg-surface"
+        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface"
       >
         −
       </button>
-      <span className="text-[15px] font-semibold">{value}</span>
+      <span className="flex h-12 w-12 items-center justify-center rounded-xl border border-line text-[16px]">
+        {value}
+      </span>
       <button
         type="button"
         aria-label="인원 늘리기"
         onClick={() => onChange(Math.min(max, value + 1))}
-        className="size-11 rounded-full text-lg active:bg-surface"
+        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface"
       >
         +
       </button>

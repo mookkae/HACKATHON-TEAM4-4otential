@@ -62,36 +62,39 @@ export default function PaymentPage({
 
   return (
     <Screen>
-      <AppBar title="골룸방 결제 수단" back={next !== "invite"} />
+      {/* 방을 막 만든 흐름에서는 헤더가 없다. 뒤로 갈 곳이 아직 없는 자리이기도 하다 */}
+      <AppBar back={next !== "invite"} />
       <Body>
-        <p className="pt-2 text-[14px] leading-relaxed text-muted">
-          이 골룸방에서 함께 쓸 결제 수단을 골라주세요. 골룸원 누구나 이어서
-          고칠 수 있어요.
-        </p>
+        <div className="pt-4">
+          <h1 className="text-[22px] font-medium leading-[2]">결제 수단 선택</h1>
+          <p className="mt-3 whitespace-pre-line text-[15px] leading-[1.4] text-muted">
+            {"내가 사용할 수 있는 결제 수단을\n모두 선택하고 골룸원들과 공유해요"}
+          </p>
+        </div>
 
         {loading ? (
-          <div className="mt-6 h-24 animate-pulse rounded-2xl bg-surface" />
+          <div className="mt-[38px] h-24 animate-pulse rounded-2xl bg-surface" />
         ) : (
-          PAYMENT_GROUPS.map((group) => (
-            <section key={group.label} className="pt-6">
-              <h2 className="text-[13px] font-semibold text-muted">
-                {group.label}
-              </h2>
-              <div className="mt-2">
-                <OptionGrid>
-                  {group.methods.map((method) => (
-                    <OptionTile
-                      key={method}
-                      selected={current.includes(method)}
-                      onClick={() => toggle(method)}
-                    >
-                      {PAYMENT_LABEL[method]}
-                    </OptionTile>
-                  ))}
-                </OptionGrid>
-              </div>
-            </section>
-          ))
+          <div className="space-y-[38px] pt-[38px]">
+            {PAYMENT_GROUPS.map((group) => (
+              <section key={group.label}>
+                <h2 className="text-[15px]">{group.label}</h2>
+                <div className="mt-[14px]">
+                  <OptionGrid>
+                    {group.methods.map((method) => (
+                      <OptionTile
+                        key={method}
+                        selected={current.includes(method)}
+                        onClick={() => toggle(method)}
+                      >
+                        {PAYMENT_LABEL[method]}
+                      </OptionTile>
+                    ))}
+                  </OptionGrid>
+                </div>
+              </section>
+            ))}
+          </div>
         )}
 
         {error ? (
@@ -99,25 +102,30 @@ export default function PaymentPage({
             <Notice tone="danger">{error}</Notice>
           </div>
         ) : null}
-
-        {/* 결제수단별 할인 반영은 아직 없다. 기대를 만들지 않도록 미리 밝힌다 */}
-        <p className="mt-8 text-[12px] leading-relaxed text-muted">
-          지금은 고른 결제 수단이 후보 카드 가격에 반영되지 않아요. 실제 결제
-          금액은 예약 페이지에서 확인해 주세요.
-        </p>
       </Body>
 
       <Dock>
-        <Button disabled={pending || loading} onClick={() => void done(current)}>
+        <Button
+          size="lg"
+          disabled={pending || loading}
+          onClick={() => void done(current)}
+        >
           {pending ? "저장하는 중…" : "다음"}
         </Button>
-        <Button
-          variant="ghost"
-          disabled={pending || loading}
-          onClick={() => void done([])}
-        >
-          건너뛰기
-        </Button>
+        {/*
+          버튼이 아니라 밑줄 글자다. 넘기는 것은 고르는 것과 나란히 놓을 선택이 아니라
+          지금은 안 고르겠다는 뜻이라, 무게를 눈에 보이게 낮춰 둔다.
+        */}
+        <div className="flex justify-center pb-1">
+          <button
+            type="button"
+            disabled={pending || loading}
+            onClick={() => void done([])}
+            className="min-h-11 border-b border-line px-1 text-[16px] text-muted active:opacity-60 disabled:opacity-40"
+          >
+            건너뛰기
+          </button>
+        </div>
       </Dock>
     </Screen>
   );

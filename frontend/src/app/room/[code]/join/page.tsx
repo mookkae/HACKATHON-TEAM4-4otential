@@ -30,7 +30,7 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
   if (loading || meLoading) {
     return (
       <Screen>
-        <AppBar title="골룸방 참여" back />
+        <AppBar back />
         <Body>
           <div className="space-y-3 pt-8">
             <div className="h-7 w-1/2 animate-pulse rounded-lg bg-surface" />
@@ -44,7 +44,7 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
   if (!board) {
     return (
       <Screen>
-        <AppBar title="골룸방 참여" back />
+        <AppBar back />
         <Body>
           <div className="pt-10">
             <Notice tone="danger">
@@ -60,6 +60,11 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
       </Screen>
     );
   }
+
+  /* 방장은 참여자 목록 안에 있다. 서버가 이름을 따로 내려주지 않아 ownerId 로 찾는다 */
+  const ownerName =
+    board.members.find((member) => member.userId === board.ownerId)?.nickname ??
+    "";
 
   const submit = async () => {
     if (pending || nickname.length === 0) return;
@@ -84,45 +89,54 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
 
   return (
     <Screen>
-      <AppBar title="골룸방 참여" back />
+      <AppBar back />
       <Body>
-        <h1 className="pt-6 text-[22px] font-bold">{board.name}</h1>
-        <p className="mt-1 text-[14px] text-muted">
-          {formatRange(board.startDate, board.endDate)} · {board.headcount}명
-        </p>
+        {/* 링크를 눌러 처음 오는 사람이라 여기가 이 서비스의 첫 화면이다. 같은 인사로 맞는다 */}
+        <h1 className="pt-[15px] text-[25px] font-medium leading-[1.5] text-brand">
+          여행의 시작, 숙소 고르기
+          <br />
+          골룸에서 함께 시작해요!
+        </h1>
 
-        <Field label="닉네임 입력" hint="같은 골룸방 안에서 겹칠 수 없어요">
-          <TextInput
-            value={name.length > 0 ? name : (me?.nickname ?? "")}
-            onChange={setName}
-            placeholder="닉네임 입력"
-            maxLength={10}
-            autoFocus
-          />
-        </Field>
-
-        {failure ? <Notice tone="danger">{failure}</Notice> : null}
-
-        <section className="pt-2">
-          <p className="text-[13px] font-semibold text-muted">
-            이미 참여한 사람
+        {/*
+         * 들어갈 방이 맞는지 확인시키는 자리다.
+         * 방장 이름까지 적는 이유는 이름과 날짜만으로는 옆 사람이 만든 다른 방과 구별되지 않기 때문이다.
+         */}
+        <div className="pt-[82px]">
+          <p className="text-[22px] font-medium leading-[2]">{board.name}</p>
+          <p className="mt-2 text-[16px] leading-[1.3]">
+            {formatRange(board.startDate, board.endDate)} · 인원{" "}
+            {board.headcount}명
+            {ownerName.length > 0 ? ` (방장 ${ownerName})` : ""}
           </p>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {board.members.map((member) => (
-              <li
-                key={member.userId}
-                className="rounded-full border border-line px-3 py-2 text-[13px] text-muted"
-              >
-                {member.nickname}
-              </li>
-            ))}
-          </ul>
-        </section>
+        </div>
+
+        <div className="pt-[49px]">
+          <Field label="닉네임 입력" size="lg">
+            <TextInput
+              value={name.length > 0 ? name : (me?.nickname ?? "")}
+              onChange={setName}
+              placeholder="닉네임 입력"
+              maxLength={10}
+              autoFocus
+            />
+          </Field>
+        </div>
+
+        {failure ? (
+          <div className="pt-4">
+            <Notice tone="danger">{failure}</Notice>
+          </div>
+        ) : null}
       </Body>
 
       <Dock>
-        <Button disabled={nickname.length === 0 || pending} onClick={() => void submit()}>
-          {pending ? "참여하는 중…" : "참여하기"}
+        <Button
+          size="lg"
+          disabled={nickname.length === 0 || pending}
+          onClick={() => void submit()}
+        >
+          {pending ? "입장하는 중…" : "입장하기"}
         </Button>
       </Dock>
     </Screen>

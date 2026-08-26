@@ -6,11 +6,15 @@
  */
 :root {
   /*
-   * Figma 스플래시에서 읽은 보라 계열이다.
+   * Figma 온보딩에서 그대로 읽은 값이다. 눈으로 맞춘 근사값이 아니다.
+   * brand 는 버튼과 헤드라인, brand-strong 은 골라둔 것과 링크에 쓴다.
+   * 같은 보라를 두 단계로 쓰는 이유는 "누를 수 있다"와 "이미 골랐다"를 색 하나로 구분하기 때문이다.
    */
-  --brand: #7b6be0;
+  --brand: #7260da;
+  --brand-strong: #4f38d1;
   --brand-deep: #6255c9;
-  --brand-soft: #eeebfb;
+  /* brand-strong 을 흰 배경 위 15% 로 깐 값. 골라둔 칸의 배경이다 */
+  --brand-soft: #e5e1f8;
   --brand-field: #e0dcf3;
   /* 캐릭터 얼굴에 쓰는 두 색. 눈은 남색, 볼은 분홍이다 */
   --brand-ink: #2c2c4f;
@@ -41,6 +45,7 @@
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
   --color-brand-deep: var(--brand-deep);
   --color-brand-soft: var(--brand-soft);
   --color-brand-field: var(--brand-field);

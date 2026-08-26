@@ -62,51 +62,61 @@ export default function NewBoardPage() {
 
   return (
     <Screen>
-      <AppBar title="골룸방 만들기" back />
+      {/* 디자인에는 헤더가 없다. 다만 되돌아갈 길은 남긴다 — 기기 프레임 안에는 브라우저 뒤로가기가 없다 */}
+      <AppBar back />
       <Body>
-        <Field
-          label="골룸방 이름 지정"
-          hint="골룸방과 함께 사용할 방 이름을 입력해 주세요"
-        >
-          <TextInput
-            value={name}
-            onChange={setName}
-            placeholder="예: 경주 여행팟"
-            maxLength={20}
-          />
-        </Field>
-
-        {/* 일정과 인원이 있어야 후보를 같은 조건으로 비교할 수 있다 */}
-        <Field
-          label="여행 일정"
-          hint="선택하신 여행 일정에 맞춰 숙소를 불러와 비교해요"
-        >
-          <div className="flex items-center gap-2">
-            <input
-              type="date"
-              value={startDate}
-              min={today}
-              onChange={(event) => setPickedStart(event.target.value)}
-              className="min-h-12 flex-1 rounded-xl border border-line px-3 outline-none focus:border-foreground"
+        {/*
+         * 세 가지를 묻는 화면이라 간격이 곧 구조다.
+         * 촘촘히 붙이면 세 덩이가 위에 뭉치고 아래가 비어, 무엇을 몇 개 묻는지 한눈에 안 보인다.
+         */}
+        <div className="space-y-[50px] pt-4">
+          <Field
+            label="골룸방 이름 지정"
+            hint="골룸원과 함께 사용할 방 이름을 입력해 주세요"
+            size="lg"
+          >
+            <TextInput
+              value={name}
+              onChange={setName}
+              placeholder="예: 부산 먹방팟"
+              maxLength={20}
             />
-            <span className="text-muted">–</span>
-            <input
-              type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(event) => setPickedEnd(event.target.value)}
-              className="min-h-12 flex-1 rounded-xl border border-line px-3 outline-none focus:border-foreground"
-            />
-          </div>
-        </Field>
+          </Field>
 
-        {/* 서버가 최대 8명까지만 받는다 */}
-        <Field
-          label="방 인원수"
-          hint="선택하신 인원을 받을 수 있는 숙소만 비교에 올려요"
-        >
-          <Stepper value={headcount} onChange={setHeadcount} />
-        </Field>
+          {/* 일정과 인원이 있어야 후보를 같은 조건으로 비교할 수 있다 */}
+          <Field
+            label="여행 일정"
+            hint={"선택하신 여행 일정에 맞춰서\n숙소를 관리해 드려요"}
+            size="lg"
+          >
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={startDate}
+                min={today}
+                onChange={(event) => setPickedStart(event.target.value)}
+                className="min-h-12 flex-1 rounded-xl border border-line px-3 outline-none focus:border-foreground"
+              />
+              <span className="text-muted">–</span>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate}
+                onChange={(event) => setPickedEnd(event.target.value)}
+                className="min-h-12 flex-1 rounded-xl border border-line px-3 outline-none focus:border-foreground"
+              />
+            </div>
+          </Field>
+
+          {/* 서버가 최대 8명까지만 받는다 */}
+          <Field
+            label="방 인원수"
+            hint={"선택하신 인원에 맞춰서\n인당 숙소 금액을 알려드려요"}
+            size="lg"
+          >
+            <Stepper value={headcount} onChange={setHeadcount} />
+          </Field>
+        </div>
 
         {error ? (
           <div className="pt-3">
@@ -117,6 +127,7 @@ export default function NewBoardPage() {
 
       <Dock>
         <Button
+          size="lg"
           disabled={!valid || pending || meLoading || !me}
           onClick={() => void submit()}
         >

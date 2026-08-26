@@ -136,20 +136,27 @@ export default function EntryPage() {
   return (
     <Screen>
       <Body>
-        <h1 className="pt-12 text-[24px] font-bold leading-snug">
-          설레는 여행 계획을
+        {/*
+         * 물어보는 것은 이름 하나뿐이라 화면이 비어 있다.
+         * 인사와 입력칸을 위로 붙여 두면 아래가 텅 빈 채 눌러야 할 버튼만 멀리 떨어진다.
+         * 디자인이 잡아둔 자리(852 중 111, 257)를 그대로 옮겼다.
+         */}
+        <h1 className="pt-[63px] text-[25px] font-medium leading-[1.5] text-brand">
+          여행의 시작, 숙소 고르기
           <br />
-          함께 시작해요!
+          골룸에서 함께 시작해요!
         </h1>
 
-        <Field label="닉네임 입력">
-          <TextInput
-            value={name}
-            onChange={setName}
-            placeholder="닉네임 입력"
-            maxLength={10}
-          />
-        </Field>
+        <div className="pt-[71px]">
+          <Field label="닉네임 입력" size="lg">
+            <TextInput
+              value={name}
+              onChange={setName}
+              placeholder="닉네임 입력"
+              maxLength={10}
+            />
+          </Field>
+        </div>
 
         {error ? (
           <div className="pt-3">
@@ -160,6 +167,7 @@ export default function EntryPage() {
 
       <Dock>
         <Button
+          size="lg"
           disabled={name.trim().length === 0 || pending}
           onClick={() => void start("new")}
         >
