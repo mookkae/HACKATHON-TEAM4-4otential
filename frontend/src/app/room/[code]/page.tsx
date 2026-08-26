@@ -494,19 +494,7 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
    * 다른 앱에서 링크를 복사하고 돌아온 순간을 잡는다.
    * 시트가 열려 있는 동안에는 켜 두지 않는다 — 이미 입력칸이 눈앞에 있는데 배너까지 띄우면 겹친다.
    */
-  const clipboard = useClipboardLink(stage.kind === "closed");
-
-  /*
-   * 배너를 누르면 그 자리에서 클립보드를 읽어 시트를 채운 채로 연다.
-   * iOS 는 이 탭이 있어야만 읽을 수 있어서, 권한이 있든 없든 같은 동작으로 맞춘다.
-   */
-  const openFromClipboard = async () => {
-    const link = clipboard.found ?? (await clipboard.read());
-    clipboard.dismiss();
-    setUrl(link ?? "");
-    setPasteFailed(link === null);
-    setStage({ kind: "input" });
-  };
+  const clipboard = useClipboardLink();
 
   if (loading) {
     return (
@@ -570,6 +558,28 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
    * 등록할 때 서버가 외부 페이지를 다시 읽으므로 3~5초 걸린다.
    * 그동안 화면이 아무 반응도 없으면 사용자가 버튼을 다시 누른다.
    */
+  /*
+   * 배너는 "담기" 다. 링크를 알고 있으면 입력칸을 거치지 않고 그대로 등록으로 넘어간다.
+   * 전에는 링크가 확실할 때도 시트를 열어, 왕복을 한 번으로 줄이려던 것이 한 단계만 줄었다.
+   *
+   * 읽지 못하는 경우가 남는다 — iOS 는 이 탭이 있어야 읽히고, 그래도 막히면 null 이 온다.
+   * 그때만 시트를 열어 직접 붙여넣게 한다.
+   */
+  const openFromClipboard = async () => {
+    const link = clipboard.found ?? (await clipboard.read());
+    clipboard.dismiss();
+
+    if (link === null) {
+      setUrl("");
+      setPasteFailed(true);
+      setStage({ kind: "input" });
+      return;
+    }
+    setUrl(link);
+    setPasteFailed(false);
+    await load(link);
+  };
+
   const save = async (preview: Preview, roomIds: string[]) => {
     setStage({ kind: "saving" });
     try {
@@ -690,8 +700,11 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
           </div>
         ) : null}
 
-        {/* 복사해 온 링크가 있으면 목록 위에서 한 번에 담게 한다 */}
-        {clipboard.offer ? (
+        {/*
+          복사해 온 링크가 있으면 목록 위에서 한 번에 담게 한다.
+          시트가 열려 있는 동안에는 그리지 않는다 — 입력칸이 눈앞에 있는데 배너까지 겹친다.
+        */}
+        {clipboard.offer && stage.kind === "closed" ? (
           <button
             type="button"
             onClick={() => void openFromClipboard()}

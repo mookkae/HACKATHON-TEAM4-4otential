@@ -57,13 +57,20 @@ export type ClipboardLink = {
   dismiss: () => void;
 };
 
-export function useClipboardLink(enabled: boolean): ClipboardLink {
+/*
+ * 감시는 화면 상태와 무관하게 계속한다.
+ *
+ * 전에는 시트가 열려 있는 동안 감시를 끊었는데, 그러면 시트를 여닫는 것과
+ * 다른 앱에 갔다 돌아오는 것이 구분되지 않는다. 시트를 닫는 순간 감시가 다시 붙으면서
+ * 배너가 되살아나 혼자 나왔다 사라지는 것처럼 보였다.
+ * 배너를 감추는 일은 그리는 쪽이 정한다.
+ */
+export function useClipboardLink(): ClipboardLink {
   const [found, setFound] = useState<string | null>(null);
   const [offer, setOffer] = useState(false);
-  const [used, setUsed] = useState<string | null>(null);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    if (!enabled) return;
     let alive = true;
 
     const look = async () => {
@@ -85,7 +92,10 @@ export function useClipboardLink(enabled: boolean): ClipboardLink {
     void look();
     /* 다른 앱에서 링크를 복사하고 돌아오는 순간이 이 기능이 필요한 유일한 순간이다 */
     const onVisible = () => {
-      if (document.visibilityState === "visible") void look();
+      if (document.visibilityState !== "visible") return;
+      /* 그 사이 새 링크를 복사했을 수 있어, 한 번 닫았어도 다시 권한다 */
+      setDismissed(false);
+      void look();
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
@@ -94,7 +104,7 @@ export function useClipboardLink(enabled: boolean): ClipboardLink {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", onVisible);
     };
-  }, [enabled]);
+  }, []);
 
   const read = useCallback(async () => {
     try {
@@ -106,15 +116,13 @@ export function useClipboardLink(enabled: boolean): ClipboardLink {
     }
   }, []);
 
+  /*
+   * found 를 보지 않는다. iOS 는 조용히 읽을 수 없어 found 가 늘 null 이라,
+   * 읽은 링크로 "이미 썼다" 를 표시하는 방식은 그쪽에서 영구히 듣지 않았다.
+   */
   const dismiss = useCallback(() => {
-    setUsed(found);
-    setOffer(false);
-  }, [found]);
+    setDismissed(true);
+  }, []);
 
-  return {
-    found,
-    offer: offer && (found === null || found !== used),
-    read,
-    dismiss,
-  };
+  return { found, offer: offer && !dismissed, read, dismiss };
 }
