@@ -1,10 +1,20 @@
 # 골룸
 
-<!-- 한 줄 소개 -->
+여러 예약 사이트의 숙소를 한 곳에 모아, 비교부터 투표까지 한 번에 끝내는 그룹 숙소 의사결정 서비스
 
 ## 서비스 설명
 
-<!-- 어떤 문제를 풀었는지, 핵심 흐름 -->
+숙소 링크는 쌓이는데 결정은 더 어려워집니다.
+
+- 채팅방에 흩어져 있는 숙소 링크들
+- 플랫폼마다 다른 정보 형식으로 한눈에 비교가 어려움
+- 변하는 예약 현황 · 가격을 확인하려 일일이 사이트에 재방문해야 함
+
+골룸은 링크만 붙여넣으면 야놀자 · 여기어때 · 에어비앤비의 숙소를 같은 형식의 카드로 모아 두고,
+방의 여행 일정과 인원을 기준으로 가격을 매겨 비교하게 합니다. 골룸방 생성 → 골룸원 초대 →
+숙소 정보 불러오기 → 숙소 정보 갱신하기 → 의견 공유 · 투표 순서로 결정까지 이어집니다.
+
+![골룸 서비스 소개](docs/golroom-service.png)
 
 ## Tech Stack
 
@@ -21,19 +31,11 @@
 ![Java 21](https://img.shields.io/badge/Java%2021-437291?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot%204-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
 ![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-6DB33F?style=for-the-badge&logo=spring&logoColor=white)
-
-**데이터베이스**
-
 ![MySQL 8.4](https://img.shields.io/badge/MySQL%208.4-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
-
-**인프라 · CI/CD**
-
-![Amazon EC2](https://img.shields.io/badge/Amazon%20EC2-FF9900?style=for-the-badge&logo=amazonec2&logoColor=white)
-![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
 ## 서비스 아키텍처
 
-<!-- 구성도 + 배포 경로 -->
+![골룸 시스템 아키텍처](docs/golroom-architecture.png)
 
 ## ERD
 
@@ -62,6 +64,5 @@
 
 | <img src="docs/members/kim-seohyun.png" width="120" alt="김서현"/> | <img src="docs/members/choi-hwajin.png" width="120" alt="최화진"/> | <img src="docs/members/noh-seungeok.png" width="120" alt="노승억"/> | <img src="docs/members/lee-eunki.png" width="120" alt="이은기"/> | <img src="docs/members/jeong-donghyeon.png" width="120" alt="정동현"/> |
 | :---: | :---: | :---: | :---: | :---: |
-| **김서현** | **최화진** | **노승억** | **이은기** | **정동현** |
 | 기획 | 기획 | 백엔드 | 백엔드 | 백엔드 |
-| | | [@Rhoo-se](https://github.com/Rhoo-se) | [@eunki01](https://github.com/eunki01) | [@mookkae](https://github.com/mookkae) |
+| **김서현** | **최화진** | **[노승억](https://github.com/Rhoo-se)** | **[이은기](https://github.com/eunki01)** | **[정동현](https://github.com/mookkae)** |
