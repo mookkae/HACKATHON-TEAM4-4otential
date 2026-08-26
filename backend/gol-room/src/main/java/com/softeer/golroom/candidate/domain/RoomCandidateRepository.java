@@ -20,6 +20,8 @@ public interface RoomCandidateRepository extends JpaRepository<RoomCandidate, Lo
 
     boolean existsByBoardCodeAndDeletedFalse(String boardCode);
 
+    boolean existsByBoardCodeAndDeletedFalseAndSoldOutFalse(String boardCode);
+
     List<RoomCandidate> findAllByBoardCodeAndDeletedFalse(String boardCode);
 
     List<RoomCandidate> findAllByBoardCodeAndIdIn(String boardCode, Collection<Long> ids);

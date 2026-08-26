@@ -28,6 +28,10 @@ public class CandidateQueryService {
         return candidateRepository.existsByBoardCodeAndDeletedFalse(boardCode);
     }
 
+    public boolean hasVotableCandidate(String boardCode) {
+        return candidateRepository.existsByBoardCodeAndDeletedFalseAndSoldOutFalse(boardCode);
+    }
+
     public boolean isLive(String boardCode, Long candidateId) {
         return candidateRepository.findByIdAndBoardCode(candidateId, boardCode)
                 .filter(candidate -> !candidate.isDeleted())
@@ -42,6 +46,12 @@ public class CandidateQueryService {
     public Optional<CandidateInfo> findLive(BoardInfo board, Long candidateId) {
         return candidateRepository.findByIdAndBoardCode(candidateId, board.code())
                 .filter(candidate -> !candidate.isDeleted())
+                .map(candidate -> CandidateInfo.of(candidate, board));
+    }
+
+    public Optional<CandidateInfo> findVotable(BoardInfo board, Long candidateId) {
+        return candidateRepository.findByIdAndBoardCode(candidateId, board.code())
+                .filter(candidate -> !candidate.isDeleted() && !candidate.isSoldOut())
                 .map(candidate -> CandidateInfo.of(candidate, board));
     }
 

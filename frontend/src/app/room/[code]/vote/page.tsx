@@ -17,12 +17,13 @@ export default function VotePage({ params }: PageProps<"/room/[code]/vote">) {
   const { board, candidates, loading: boardLoading } = useBoard(code);
   const { me } = useMe();
   const { vote, loading: voteLoading, error, reload } = useVote(code);
-  /* 투표 시작·참여·마감은 서버가 거부할 수 있는(VOTE_ALREADY_OPEN, DUPLICATE_CAST 등) 동작이라 결과 fetch 에러와 따로 다룬다 */
+  /* 투표 시작·참여·마감은 서버가 거부할 수 있는 동작이라 결과 fetch 에러와 따로 다룬다 */
   const [actionPending, setActionPending] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isOwner = me !== null && board !== null && board.ownerId === me.id;
   const myNickname = board?.members.find((member) => member.userId === me?.id)?.nickname;
+  const votableCandidateCount = candidates.filter((candidate) => !candidate.soldOut).length;
 
   const start = async () => {
     if (actionPending) return;
@@ -90,7 +91,7 @@ export default function VotePage({ params }: PageProps<"/room/[code]/vote">) {
           </div>
         ) : !vote ? (
           <EmptyVote
-            candidateCount={candidates.length}
+            candidateCount={votableCandidateCount}
             isOwner={isOwner}
             pending={actionPending}
             onStart={() => void start()}
@@ -165,7 +166,7 @@ function candidatePlace(candidate: { address: string | null; locationDescription
     .join(" · ");
 }
 
-/** 득표율 막대. 0%일 때는 채워진 부분이 없어 안에 글자를 넣을 자리가 없다 */
+/** 득표율은 막대의 채움으로만 보여 주고, 숫자는 표 수만 표시한다 */
 function VoteProgressBar({ percentage, voteCount }: { percentage: number; voteCount: number }) {
   return (
     <div className="flex items-center gap-2">
@@ -173,11 +174,7 @@ function VoteProgressBar({ percentage, voteCount }: { percentage: number; voteCo
         <div
           className="flex h-full items-center justify-end rounded bg-accent px-1.5 transition-all"
           style={{ width: `${percentage}%` }}
-        >
-          {percentage > 0 ? (
-            <span className="text-[10px] font-bold text-white">{percentage}%</span>
-          ) : null}
-        </div>
+        />
       </div>
       <span className="shrink-0 text-[13px] font-bold">{voteCount}표</span>
     </div>
@@ -275,7 +272,7 @@ function VoteCandidateRow({
       </div>
       <button
         type="button"
-        disabled={alreadyVoted || pending}
+        disabled={pending}
         onClick={onVote}
         className={`absolute right-0 top-0 flex h-[29px] w-[74px] items-center justify-center rounded text-[14px] font-medium transition-opacity disabled:opacity-70 ${
           alreadyVoted
@@ -283,7 +280,7 @@ function VoteCandidateRow({
             : "border border-foreground text-foreground active:bg-surface disabled:opacity-40"
         }`}
       >
-        {alreadyVoted ? "투표 완료" : "투표하기"}
+        {alreadyVoted ? "투표 취소" : "투표하기"}
       </button>
       <div className="mt-3">
         <VoteProgressBar percentage={candidate.percentage} voteCount={candidate.voteCount} />

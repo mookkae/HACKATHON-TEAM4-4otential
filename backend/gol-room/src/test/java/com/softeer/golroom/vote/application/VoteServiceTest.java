@@ -11,7 +11,6 @@ import com.softeer.golroom.board.domain.InviteCode;
 import com.softeer.golroom.board.domain.TravelPeriod;
 import com.softeer.golroom.board.exception.BoardErrorCode;
 import com.softeer.golroom.common.exception.BusinessException;
-import com.softeer.golroom.candidate.domain.CandidateAvailability;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
 import com.softeer.golroom.support.CandidateFixture;
@@ -238,9 +237,9 @@ class VoteServiceTest extends IntegrationTestSupport {
         assertThat(result.candidates()).allSatisfy(tally -> assertThat(tally.voteCount()).isEqualTo(1));
     }
 
-    @DisplayName("같은 후보에 같은 사람이 중복 투표할 수 없다")
+    @DisplayName("같은 후보를 다시 누르면 투표가 취소된다")
     @Test
-    void duplicateCastOnSameCandidateFails() {
+    void secondCastOnSameCandidateCancelsVote() {
         // given
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
@@ -250,10 +249,15 @@ class VoteServiceTest extends IntegrationTestSupport {
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.cast(opened.voteId(), candidate.getId(), host.getId());
 
-        // when & then
-        assertThatThrownBy(() -> voteService.cast(opened.voteId(), candidate.getId(), host.getId()))
-                .isInstanceOf(BusinessException.class)
-                .hasMessage(VoteErrorCode.DUPLICATE_CAST.message());
+        // when
+        VoteResult result = voteService.cast(opened.voteId(), candidate.getId(), host.getId());
+
+        // then
+        assertThat(result.votedCount()).isZero();
+        assertThat(result.candidates().get(0).voteCount()).isZero();
+        assertThat(voteCastRepository.findByVote(
+                        voteRepository.findById(opened.voteId()).orElseThrow()))
+                .isEmpty();
     }
 
     @DisplayName("골룸방 참여자가 아니면 투표할 수 없다")
@@ -360,27 +364,43 @@ class VoteServiceTest extends IntegrationTestSupport {
                 .hasMessage(VoteErrorCode.CANDIDATE_NOT_FOUND.message());
     }
 
-    // 매진 표시는 후보를 등록한 시점에 읽어 둔 값이라 지금은 다시 열렸을 수 있다.
-    // 오래된 값으로 표를 막으면 실제로는 예약 가능한 방을 우리가 잠근다
-    @DisplayName("매진된 후보에도 표를 던질 수 있다")
+    @DisplayName("매진된 후보만 있으면 투표를 시작할 수 없다")
     @Test
-    void soldOutCandidateStillAcceptsVotes() {
+    void cannotCreateVoteWithOnlySoldOutCandidates() {
         // given
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        RoomCandidate soldOut = candidateRepository.save(
+        candidateRepository.save(
                 CandidateFixture.soldOut(board.getCode(), "1", "라마다", 156_000L, host.getId()));
-        VoteResult opened = voteService.create(board.getCode(), host.getId());
+
+        // when & then
+        assertThatThrownBy(() -> voteService.create(board.getCode(), host.getId()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(VoteErrorCode.NO_CANDIDATES.message());
+    }
+
+    @DisplayName("진행 중인 투표에는 매진된 후보가 표시되거나 새 표를 받을 수 없다")
+    @Test
+    void soldOutCandidateIsExcludedFromOpenVote() {
+        // given
+        User host = userRepository.save(User.of("방장"));
+        Board board = board(host);
+        boardMemberRepository.save(BoardMember.of(board, host, "방장"));
+        RoomCandidate available = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156_000L, host.getId()));
+        RoomCandidate soldOut = candidateRepository.save(
+                CandidateFixture.soldOut(board.getCode(), "2", "오션뷰", 184_000L, host.getId()));
 
         // when
-        VoteResult result = voteService.cast(opened.voteId(), soldOut.getId(), host.getId());
+        VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // then
-        assertThat(result.candidates()).hasSize(1);
-        assertThat(result.candidates().get(0).voteCount()).isEqualTo(1);
-        assertThat(result.candidates().get(0).card().availability())
-                .isEqualTo(CandidateAvailability.SOLD_OUT);
+        assertThat(opened.candidates()).extracting(tally -> tally.card().id())
+                .containsExactly(available.getId());
+        assertThatThrownBy(() -> voteService.cast(opened.voteId(), soldOut.getId(), host.getId()))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(VoteErrorCode.CANDIDATE_NOT_FOUND.message());
     }
 
     @DisplayName("마감된 투표에는 투표할 수 없다")

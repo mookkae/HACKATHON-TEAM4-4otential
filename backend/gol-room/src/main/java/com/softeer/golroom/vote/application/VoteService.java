@@ -29,7 +29,6 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -56,7 +55,7 @@ public class VoteService {
         if (voteRepository.existsByBoardAndStatus(board, VoteStatus.OPEN)) {
             throw new BusinessException(VoteErrorCode.VOTE_ALREADY_OPEN);
         }
-        if (!candidateQueryService.hasLiveCandidate(boardCode)) {
+        if (!candidateQueryService.hasVotableCandidate(boardCode)) {
             throw new BusinessException(VoteErrorCode.NO_CANDIDATES);
         }
 
@@ -102,20 +101,14 @@ public class VoteService {
             throw new BusinessException(VoteErrorCode.VOTE_CLOSED);
         }
 
-        // 지워진 후보는 화면에 흐리게 남아 있어 열어 둔 화면에서 표가 날아올 수 있다.
-        // 매진된 후보는 등록 시점에 읽어 둔 값이라 막지 않는다
-        CandidateInfo candidate = candidateQueryService.findLive(info, candidateId)
+        // 지워졌거나 매진된 후보는 오래 열어 둔 화면에서 표가 날아와도 받지 않는다.
+        CandidateInfo candidate = candidateQueryService.findVotable(info, candidateId)
                 .orElseThrow(() -> new BusinessException(VoteErrorCode.CANDIDATE_NOT_FOUND));
 
-        if (voteCastRepository.existsByVoteAndCandidateIdAndVoter(vote, candidate.id(), voter)) {
-            throw new BusinessException(VoteErrorCode.DUPLICATE_CAST);
-        }
-
-        try {
-            voteCastRepository.save(VoteCast.of(vote, candidate.id(), voter));
-        } catch (DataIntegrityViolationException e) {
-            throw new BusinessException(VoteErrorCode.DUPLICATE_CAST);
-        }
+        // 후보별로 독립 투표한다. 같은 후보를 다시 누르면 해당 표만 취소된다.
+        voteCastRepository.findByVoteAndCandidateIdAndVoter(vote, candidate.id(), voter)
+                .ifPresentOrElse(voteCastRepository::delete,
+                        () -> voteCastRepository.save(VoteCast.of(vote, candidate.id(), voter)));
         vote.bumpVersion();
 
         eventPublisher.publishEvent(new VoteSnapshotChanged(vote.getId()));
@@ -183,6 +176,11 @@ public class VoteService {
 
         List<CandidateInfo> cards =
                 candidateQueryService.findTallyCards(board, voterNicknamesByCandidate.keySet());
+        if (vote.isCastable()) {
+            cards = cards.stream()
+                    .filter(card -> !card.soldOut())
+                    .toList();
+        }
 
         long participantCount = board.members().size();
         long votedCount = casts.stream()
