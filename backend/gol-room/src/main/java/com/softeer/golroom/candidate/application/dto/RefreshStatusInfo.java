@@ -1,6 +1,7 @@
 package com.softeer.golroom.candidate.application.dto;
 
 import com.softeer.golroom.candidate.domain.CandidateRefresh;
+import com.softeer.golroom.candidate.domain.StayQuery;
 import java.time.Duration;
 import java.time.LocalDateTime;
 
@@ -15,9 +16,10 @@ public record RefreshStatusInfo(
         return new RefreshStatusInfo(null, null);
     }
 
-    public static RefreshStatusInfo of(CandidateRefresh refresh, Duration cooldown) {
+    public static RefreshStatusInfo of(CandidateRefresh refresh, Duration cooldown,
+                                       StayQuery current) {
         return new RefreshStatusInfo(
-                refresh.nextRefreshableAt(cooldown).orElse(null),
+                refresh.nextRefreshableAt(cooldown, current).orElse(null),
                 refresh.getRefreshedByNickname());
     }
 }

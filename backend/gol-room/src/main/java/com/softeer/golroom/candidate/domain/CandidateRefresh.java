@@ -3,7 +3,9 @@ package com.softeer.golroom.candidate.domain;
 import com.softeer.golroom.candidate.exception.CandidateErrorCode;
 import com.softeer.golroom.common.domain.BaseTimeEntity;
 import com.softeer.golroom.common.exception.BusinessException;
+import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -42,6 +44,14 @@ public class CandidateRefresh extends BaseTimeEntity {
     @Column(length = 10)
     private String refreshedByNickname;
 
+    // 카드의 stale 로 면제를 판정하면, 사이트가 죽어 예전 기준으로 남은 카드 하나가
+    // 대기 시간을 영구히 무력화한다. 그래서 방이 마지막에 읽은 조건을 따로 남긴다
+    @Embedded
+    @AttributeOverride(name = "checkIn", column = @Column(name = "priced_check_in"))
+    @AttributeOverride(name = "checkOut", column = @Column(name = "priced_check_out"))
+    @AttributeOverride(name = "guests", column = @Column(name = "priced_guests"))
+    private StayQuery pricedFor;
+
     private CandidateRefresh(String boardCode) {
         this.boardCode = boardCode;
     }
@@ -50,8 +60,11 @@ public class CandidateRefresh extends BaseTimeEntity {
         return new CandidateRefresh(boardCode);
     }
 
-    // 창이 없다 = 한 번도 누르지 않았다 = 언제나 열려 있다
-    public void ensureRefreshableAt(LocalDateTime now, Duration cooldown) {
+    // 창이 없다 = 한 번도 누르지 않았다. 조건이 바뀐 경우도 열어 준다 — 그 값은 확실히 틀렸다
+    public void ensureRefreshableAt(LocalDateTime now, Duration cooldown, StayQuery current) {
+        if (isNewQuery(current)) {
+            return;
+        }
         boolean open = window(cooldown)
                 .map(refreshWindow -> refreshWindow.isOpenAt(now))
                 .orElse(true);
@@ -61,12 +74,23 @@ public class CandidateRefresh extends BaseTimeEntity {
         }
     }
 
-    public void refreshedBy(String nickname, LocalDateTime now) {
+    // 조건을 남기지 않으면 다음 호출도 계속 면제되어 대기 시간이 없는 것과 같아진다
+    public void refreshedBy(String nickname, LocalDateTime now, StayQuery pricedFor) {
         this.refreshedAt = now;
         this.refreshedByNickname = nickname;
+        this.pricedFor = pricedFor;
     }
 
-    public Optional<LocalDateTime> nextRefreshableAt(Duration cooldown) {
+    private boolean isNewQuery(StayQuery current) {
+        return pricedFor == null || !pricedFor.equals(current);
+    }
+
+    // 화면은 이 값 하나로 버튼을 잠근다. 면제 상태에서 시각을 내보내면
+    // 서버는 허용하는데 눌리지 않는 버튼이 된다
+    public Optional<LocalDateTime> nextRefreshableAt(Duration cooldown, StayQuery current) {
+        if (isNewQuery(current)) {
+            return Optional.empty();
+        }
         return window(cooldown).map(RefreshWindow::nextOpenAt);
     }
 

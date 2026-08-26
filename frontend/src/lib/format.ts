@@ -97,11 +97,10 @@ export function formatRange(startDate: string, endDate: string): string {
 }
 
 /**
- * 새로고침이 다시 열릴 때까지 남은 시간. "45분 뒤" 처럼 분 단위로만 적는다.
+ * 새로고침이 다시 열릴 때까지 남은 시간.
  *
- * 쿨다운이 한 시간이라 이 값은 60분을 넘지 않아 시간 단위가 필요 없다.
- * 시간으로 접으면 61분이 "2시간 뒤" 가 되어 실제보다 훨씬 길게 보인다.
- * 초를 세지 않는 이유는 그러면 화면이 1초마다 다시 그려져야 하기 때문이다.
+ * 올림하지 않는다. 도장 직후 남은 시간은 한 시간을 몇 밀리초 넘겨 61분으로 보인다.
+ * 초를 세면 화면이 1초마다 다시 그려져야 한다.
  */
 export function formatRemaining(
   isoDateTime: string,
@@ -109,8 +108,10 @@ export function formatRemaining(
 ): string {
   const target = new Date(isoDateTime).getTime();
   if (Number.isNaN(target)) return "";
-  const minutes = Math.ceil((target - now) / 60000);
-  return minutes <= 0 ? "" : `${minutes}분 뒤`;
+  const minutes = Math.floor((target - now) / 60000);
+  if (minutes <= 0) return "잠시 뒤";
+  if (minutes < 60) return `${minutes}분 뒤`;
+  return `${Math.floor(minutes / 60)}시간 뒤`;
 }
 
 /** Figma 카드의 "최화진 등록 · 방금 전" 자리 */

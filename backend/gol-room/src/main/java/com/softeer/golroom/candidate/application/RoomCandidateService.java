@@ -121,7 +121,7 @@ public class RoomCandidateService {
 
         // 누르지 않은 사람도 잠긴 버튼을 봐야 한다. 여기 얹으면 이미 도는 조회가 실어 나른다
         RefreshStatusInfo status = refreshRepository.findByBoardCode(code)
-                .map(refresh -> RefreshStatusInfo.of(refresh, REFRESH_COOLDOWN))
+                .map(refresh -> RefreshStatusInfo.of(refresh, REFRESH_COOLDOWN, board.stayQuery()))
                 .orElseGet(RefreshStatusInfo::neverRefreshed);
 
         return new CandidateListInfo(page, status);
@@ -145,8 +145,8 @@ public class RoomCandidateService {
 
         LocalDateTime now = LocalDateTime.now(clock);
         String actor = board.nicknameOf(userId);
-        LocalDateTime nextRefreshableAt =
-                refreshWriter.stamp(code, actor, now, REFRESH_COOLDOWN);
+        LocalDateTime nextRefreshableAt = refreshWriter.stamp(
+                code, actor, now, REFRESH_COOLDOWN, stayQuery(board));
 
         return readAll(code, board, now, new RefreshStatusInfo(nextRefreshableAt, actor));
     }

@@ -506,7 +506,17 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
   const staleCount = candidates.filter((candidate) => candidate.stale).length;
 
   const refreshPrices = async () => {
-    if (refreshing || locked) return;
+    if (refreshing) return;
+    /*
+     * 잠긴 동안에도 사람은 누른다. 반응이 없으면 고장으로 읽고 계속 누르므로 화면이 답한다.
+     * "최신이에요" 라고는 하지 않는다 — 잠긴 이유는 최근에 읽었기 때문이고 값은 그 사이 바뀔 수 있다.
+     */
+    if (locked) {
+      setRefreshNote(
+        `방금 확인한 값이에요 · ${formatRemaining(nextRefreshableAt ?? "", now)} 다시 볼 수 있어요`,
+      );
+      return;
+    }
     setRefreshing(true);
     setRefreshNote(null);
     try {
@@ -725,11 +735,15 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
               방값이 올랐는지와 방이 아직 남았는지는 같은 질문이다 — 사이트를 한 번 읽으면 둘 다 온다.
               그래서 버튼도 하나다.
             */}
+            {/* disabled 면 클릭 이벤트가 오지 않아 잠긴 이유를 알려줄 수 없다 */}
             <button
               type="button"
-              disabled={refreshing || locked}
+              disabled={refreshing}
+              aria-disabled={locked}
               onClick={() => void refreshPrices()}
-              className="flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-muted-strong active:bg-surface disabled:text-muted disabled:active:bg-transparent"
+              className={`flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold active:bg-surface ${
+                locked ? "text-muted" : "text-muted-strong"
+              }`}
             >
               <span aria-hidden>⟳</span>
               {refreshing ? "확인 중…" : "새로고침"}
@@ -760,9 +774,12 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
             </p>
             <button
               type="button"
-              disabled={refreshing || locked}
+              disabled={refreshing}
+              aria-disabled={locked}
               onClick={() => void refreshPrices()}
-              className="min-h-9 shrink-0 rounded-full border border-accent px-3 text-[13px] font-semibold text-accent active:opacity-70 disabled:opacity-50"
+              className={`min-h-9 shrink-0 rounded-full border border-accent px-3 text-[13px] font-semibold text-accent active:opacity-70 ${
+                locked ? "opacity-50" : ""
+              }`}
             >
               {refreshing ? "확인 중…" : "새로고침"}
             </button>

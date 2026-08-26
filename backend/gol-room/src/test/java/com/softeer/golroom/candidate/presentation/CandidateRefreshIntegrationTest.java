@@ -276,6 +276,71 @@ class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
                                 org.hamcrest.Matchers.containsString("checkIn=2026-09-07"))));
     }
 
+    // #110 이 만든 퇴행: 일정을 바꿔 카드가 예전 기준이 됐는데도 대기 시간에 걸려 못 고쳤다
+    @Test
+    @DisplayName("시나리오 10 : 일정이 바뀌면 대기 시간 안이어도 다시 읽는다")
+    void scenario10_AllowsAfterScheduleChanged() throws Exception {
+        // given : 새로고침으로 대기 시간을 걸어 둔다
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+
+        // when : 같은 일정으로는 막힌다
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFRESH_COOLDOWN"));
+
+        // when : 일정을 바꾼다
+        changeSettings(owner, code, "2026-09-07", "2026-09-11");
+
+        // then : 곧바로 통과하고 카드가 새 일정 기준이 된다
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshed").value(1));
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(jsonPath("$.candidates[0].stale").value(false));
+    }
+
+    // 바뀐 조건으로 한 번 읽으면 그 조건에는 다시 걸려야 한다
+    @Test
+    @DisplayName("시나리오 11 : 바뀐 일정으로 한 번 읽으면 다시 대기 시간이 걸린다")
+    void scenario11_CooldownAppliesAgain() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        changeSettings(owner, code, "2026-09-07", "2026-09-11");
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+
+        // when & then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFRESH_COOLDOWN"));
+    }
+
+    // 일정을 바꾸는 것은 방장뿐이지만 틀린 가격은 방 전원이 본다
+    @Test
+    @DisplayName("시나리오 12 : 일정이 바뀐 뒤에는 골룸원도 다시 읽을 수 있다")
+    void scenario12_MemberCanRefreshAfterScheduleChanged() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        Cookie member = register("최화진");
+        join(member, code, "최화진");
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+        changeSettings(owner, code, "2026-09-07", "2026-09-11");
+
+        // when & then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshed").value(1));
+    }
+
     private void registerTwoRooms(Cookie cookie, String code) throws Exception {
         List<String> roomIds = previewRoomIds(cookie, code);
 

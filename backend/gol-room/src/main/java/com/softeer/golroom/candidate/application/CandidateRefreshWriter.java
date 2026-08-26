@@ -36,12 +36,13 @@ public class CandidateRefreshWriter {
      * 그 사이 다른 사람이 쿨다운을 통과해 같은 사이트를 한 번 더 읽는다.
      */
     @Transactional
-    public LocalDateTime stamp(String code, String nickname, LocalDateTime now, Duration cooldown) {
+    public LocalDateTime stamp(String code, String nickname, LocalDateTime now, Duration cooldown,
+                               StayQuery query) {
         CandidateRefresh refresh = refreshRepository.findByBoardCode(code)
                 .orElseGet(() -> CandidateRefresh.neverRefreshedFor(code));
 
-        refresh.ensureRefreshableAt(now, cooldown);
-        refresh.refreshedBy(nickname, now);
+        refresh.ensureRefreshableAt(now, cooldown, query);
+        refresh.refreshedBy(nickname, now, query);
 
         try {
             refreshRepository.saveAndFlush(refresh);
@@ -50,7 +51,7 @@ public class CandidateRefreshWriter {
             // 결국 "방금 다른 사람이 눌렀다" 이므로 쿨다운과 같은 답을 준다
             throw new BusinessException(CandidateErrorCode.REFRESH_COOLDOWN);
         }
-        return refresh.nextRefreshableAt(cooldown).orElseThrow();
+        return refresh.nextRefreshableAt(cooldown, query).orElseThrow();
     }
 
     /**
