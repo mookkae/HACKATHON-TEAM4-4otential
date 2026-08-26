@@ -17,6 +17,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -99,6 +101,26 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value("서버 오류가 발생했습니다."));
     }
 
+    // 잠금을 걸지 않은 쓰기 경로에서 유니크 제약이 걸리면 지금은 500 이 나간다.
+    // 다시 눌러 회복할 수 있는 실패라 서버 오류로 알리지 않는다
+    @Test
+    @DisplayName("제약 위반은 500 이 아니라 409 DATA_CONFLICT로 내려간다")
+    void dataIntegrityViolation() throws Exception {
+        mockMvc.perform(get("/test/conflict"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("DATA_CONFLICT"));
+    }
+
+    // 락 대기 초과나 교착으로 트랜잭션이 죽은 경우다. 다시 시도하면 되는 실패다
+    @Test
+    @DisplayName("잠금 획득 실패는 409 CONCURRENT_REQUEST로 내려간다")
+    void lockAcquisitionFailure() throws Exception {
+        mockMvc.perform(get("/test/lock-timeout"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONCURRENT_REQUEST"));
+    }
+
     @RestController
     static class TestController {
 
@@ -118,6 +140,16 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/boom")
         void boom() {
             throw new IllegalStateException("노출되면 안 되는 내부 메시지");
+        }
+
+        @GetMapping("/test/conflict")
+        void conflict() {
+            throw new DataIntegrityViolationException("uk_board_members_board_user 위반");
+        }
+
+        @GetMapping("/test/lock-timeout")
+        void lockTimeout() {
+            throw new CannotAcquireLockException("lock wait timeout exceeded");
         }
     }
 

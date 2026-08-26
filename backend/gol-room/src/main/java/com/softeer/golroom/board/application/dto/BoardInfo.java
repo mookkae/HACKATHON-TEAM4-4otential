@@ -1,7 +1,7 @@
 package com.softeer.golroom.board.application.dto;
 
 import com.softeer.golroom.board.domain.Board;
-import com.softeer.golroom.board.domain.BoardMember;
+import com.softeer.golroom.board.domain.BoardMembers;
 import com.softeer.golroom.board.domain.PaymentMethod;
 import com.softeer.golroom.candidate.domain.StayQuery;
 import java.time.LocalDate;
@@ -38,7 +38,7 @@ public record BoardInfo(
                 .orElse(null);
     }
 
-    public static BoardInfo of(Board board, List<BoardMember> members) {
+    public static BoardInfo of(Board board, BoardMembers members) {
         return new BoardInfo(
                 board.getId(),
                 board.getCode(),
@@ -49,6 +49,6 @@ public record BoardInfo(
                 board.getHeadcount(),
                 board.getOwner().getId(),
                 board.getPaymentMethods(),
-                members.stream().map(BoardMemberInfo::from).toList());
+                members.values().stream().map(BoardMemberInfo::from).toList());
     }
 }

@@ -20,6 +20,8 @@ import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -116,6 +118,35 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         return handleExceptionInternal(
                 exception, invalidRequest(exception, errors, request), headers, status, request);
+    }
+
+    // 여기까지 온 것은 잠금이 없는 쓰기 경로라는 뜻이다. 어느 제약이었는지 알아야 그 경로를 찾는다
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public @Nullable ResponseEntity<Object> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception, WebRequest request) {
+
+        return conflict(CommonErrorCode.DATA_CONFLICT, exception, request);
+    }
+
+    // CannotAcquireLockException 도 이 형의 하위라 함께 잡힌다
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public @Nullable ResponseEntity<Object> handleConcurrencyFailure(
+            PessimisticLockingFailureException exception, WebRequest request) {
+
+        return conflict(CommonErrorCode.CONCURRENT_REQUEST, exception, request);
+    }
+
+    private @Nullable ResponseEntity<Object> conflict(
+            ErrorCode errorCode, Exception exception, WebRequest request) {
+
+        log.warn("동시 요청 충돌: {} [{}]",
+                errorCode.code(), request.getDescription(false), exception);
+
+        ProblemDetail body = createProblemDetail(
+                exception, errorCode.status(), errorCode.message(), null, null, request);
+        body.setProperty(CODE, errorCode.code());
+
+        return handleExceptionInternal(exception, body, new HttpHeaders(), errorCode.status(), request);
     }
 
     @ExceptionHandler(Exception.class)

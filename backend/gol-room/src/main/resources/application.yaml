@@ -5,6 +5,11 @@ spring:
     url: ${DB_URL:jdbc:mysql://localhost:3306/golroom}
     username: ${DB_USER:golroom}
     password: ${DB_PASSWORD:golroom}
+    hikari:
+      # 참여는 방 행 락을 기다린다. MySQL 기본 대기가 50초라 꼬이면 HTTP 스레드가 그만큼 붙잡힌다.
+      # 문장별 대기 시간을 주는 방법이 MySQL 에는 없어 세션 변수로만 줄인다.
+      # URL 파라미터로 넣으면 DB_URL 을 덮어쓸 때와 테스트컨테이너가 URL 을 만들 때 빠진다
+      connection-init-sql: set session innodb_lock_wait_timeout = 5
   jpa:
     hibernate:
       ddl-auto: update

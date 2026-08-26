@@ -1,17 +1,21 @@
 package com.softeer.golroom.board.domain;
 
 import com.softeer.golroom.board.exception.BoardErrorCode;
+import com.softeer.golroom.support.BoardFixture;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.domain.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatNoException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BoardTest {
@@ -104,7 +108,7 @@ class BoardTest {
 
         // when & then
         assertThatThrownBy(() -> board.changeSettings(
-                TravelPeriod.of(today.minusDays(1), today.plusDays(2)), 4, today, 1))
+                TravelPeriod.of(today.minusDays(1), today.plusDays(2)), 4, today, members(board, 1)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(BoardErrorCode.PAST_START_DATE.message());
     }
@@ -119,7 +123,7 @@ class BoardTest {
 
         // when & then
         assertThatThrownBy(() -> board.changeSettings(
-                TravelPeriod.of(today.plusDays(10), today.plusDays(12)), 2, today, 3))
+                TravelPeriod.of(today.plusDays(10), today.plusDays(12)), 2, today, members(board, 3)))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage(BoardErrorCode.HEADCOUNT_BELOW_MEMBERS.message());
     }
@@ -132,12 +136,49 @@ class BoardTest {
         Board board = board();
 
         // when
-        board.changeSettings(TravelPeriod.of(today.plusDays(20), today.plusDays(23)), 6, today, 3);
+        board.changeSettings(
+                TravelPeriod.of(today.plusDays(20), today.plusDays(23)), 6, today, members(board, 3));
 
         // then
         assertThat(board.getPeriod().startDate()).isEqualTo(today.plusDays(20));
         assertThat(board.nights()).isEqualTo(3);
         assertThat(board.getHeadcount()).isEqualTo(6);
+    }
+
+    @DisplayName("명단이 정원과 같으면 더 받지 않는다")
+    @Test
+    void rejectsJoinWhenFull() {
+        // given : 정원 2 인 방에 둘이 들어와 있다
+        User owner = BoardFixture.user(1L, "김골룸");
+        Board board = BoardFixture.board(2, owner);
+        BoardMembers members = BoardMembers.of(List.of(
+                BoardFixture.member(board, owner),
+                BoardFixture.member(board, BoardFixture.user(2L, "김동현"))));
+
+        // when & then
+        assertThatThrownBy(() -> board.ensureHasRoomFor(members))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(BoardErrorCode.HEADCOUNT_EXCEEDED.message());
+    }
+
+    @DisplayName("자리가 남아 있으면 통과한다")
+    @Test
+    void allowsJoinWhenNotFull() {
+        // given
+        User owner = BoardFixture.user(1L, "김골룸");
+        Board board = BoardFixture.board(2, owner);
+        BoardMembers members = BoardMembers.of(List.of(BoardFixture.member(board, owner)));
+
+        // when & then
+        assertThatNoException().isThrownBy(() -> board.ensureHasRoomFor(members));
+    }
+
+    private BoardMembers members(Board board, int count) {
+        List<BoardMember> members = new ArrayList<>();
+        for (int index = 0; index < count; index++) {
+            members.add(BoardFixture.member(board, BoardFixture.user(index + 1L, "참가자" + index)));
+        }
+        return BoardMembers.of(members);
     }
 
     private Board board() {

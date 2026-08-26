@@ -86,13 +86,20 @@ public class Board extends BaseTimeEntity {
         }
     }
 
+    // 정원을 가진 쪽이 판정한다. 명단은 매핑으로 들고 있지 않아 넘겨받는다
+    public void ensureHasRoomFor(BoardMembers members) {
+        if (members.size() >= headcount) {
+            throw new BusinessException(BoardErrorCode.HEADCOUNT_EXCEEDED);
+        }
+    }
+
     // 오늘 기준 판정이라 today 를 받는다. 엔티티가 시계를 직접 읽으면 테스트가 시계에 묶인다
     public void changeSettings(TravelPeriod period, int headcount, LocalDate today,
-                               int currentMemberCount) {
+                               BoardMembers members) {
         if (period.startsBefore(today)) {
             throw new BusinessException(BoardErrorCode.PAST_START_DATE);
         }
-        if (headcount < currentMemberCount) {
+        if (headcount < members.size()) {
             throw new BusinessException(BoardErrorCode.HEADCOUNT_BELOW_MEMBERS);
         }
         this.period = period;

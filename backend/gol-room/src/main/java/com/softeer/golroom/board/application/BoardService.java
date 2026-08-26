@@ -14,6 +14,7 @@ import com.softeer.golroom.vote.application.VoteQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -59,42 +60,37 @@ public class BoardService {
 
     // 초대 링크를 두 번 눌러도 실패로 끝나지 않는다
     // 이미 참여한 사람은 인원 상한을 다시 세지 않는다. 자기 자리를 자기가 막게 된다
-    @Transactional
+    //
+    // 격리 수준을 낮추지 않으면 락이 헛돈다. MySQL 기본값인 REPEATABLE READ 에서 평문 조회는
+    // 트랜잭션의 첫 평문 조회 시점 스냅샷을 읽어, 락을 잡은 뒤에도 방금 커밋된 참여를 못 본다
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardInfo join(String code, Long userId, String nickname) {
-        Board board = findByCode(code);
+        Board board = findByCodeForUpdate(code);
         User user = userService.getById(userId);
+        BoardMembers members = members(board);
         String resolved = nickname == null || nickname.isBlank() ? user.getNickname() : nickname;
 
-        Optional<BoardMember> joined = boardMemberRepository.findByBoardAndUser(board, user);
+        Optional<BoardMember> joined = members.findBy(user);
         if (joined.isPresent()) {
-            rename(board, joined.get(), resolved);
-            return info(board);
+            rename(members, joined.get(), resolved);
+            return info(board, members);
         }
 
-        if (boardMemberRepository.countByBoard(board) >= board.getHeadcount()) {
-            throw new BusinessException(BoardErrorCode.HEADCOUNT_EXCEEDED);
-        }
-        ensureNicknameFree(board, resolved);
-        boardMemberRepository.save(BoardMember.of(board, user, resolved));
+        board.ensureHasRoomFor(members);
+        members.ensureNicknameFree(resolved);
+        BoardMember member = boardMemberRepository.save(BoardMember.of(board, user, resolved));
         eventPublisher.publishEvent(new MemberJoined(
                 UUID.randomUUID().toString(), board.getId(), user.getId(), resolved, LocalDateTime.now()));
-        return info(board);
+        return info(board, members.plus(member));
     }
 
     // 방마다 정하는 이름이므로 다시 들어와 고칠 수 있어야 한다
-    private void rename(Board board, BoardMember member, String nickname) {
+    private void rename(BoardMembers members, BoardMember member, String nickname) {
         if (nickname.equals(member.getNickname())) {
             return;
         }
-        ensureNicknameFree(board, nickname);
+        members.ensureNicknameFree(nickname);
         member.changeNickname(nickname);
-    }
-
-    // 후보 카드에 등록자 닉네임만 뜨므로 같은 닉네임이 둘이면 누가 올렸는지 구분되지 않는다
-    private void ensureNicknameFree(Board board, String nickname) {
-        if (boardMemberRepository.existsByBoardAndNickname(board, nickname)) {
-            throw new BusinessException(BoardErrorCode.DUPLICATE_NICKNAME);
-        }
     }
 
     // 후보 등록·삭제도 참여자만 할 수 있어 같은 검사가 candidate 도메인에서 다시 필요하다.
@@ -115,7 +111,11 @@ public class BoardService {
     }
 
     private BoardInfo memberView(Board board, Long userId) {
-        BoardInfo info = info(board);
+        return memberView(board, members(board), userId);
+    }
+
+    private BoardInfo memberView(Board board, BoardMembers members, Long userId) {
+        BoardInfo info = info(board, members);
 
         if (!info.hasMember(userId)) {
             throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
@@ -123,21 +123,23 @@ public class BoardService {
         return info;
     }
 
-    @Transactional
+    // 정원 하향과 참여가 겹치면 정원보다 많은 참여자가 남는다. join 과 같은 잠금·격리를 쓴다
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public BoardInfo changeSettings(String code, Long userId, BoardSettingsCommand command) {
-        BoardInfo info = findAsHost(code, userId);
+        Board board = findByCodeForUpdate(code);
+        BoardMembers members = members(board);
+        // 참여자 검사가 먼저다. 참여하지 않은 사람에게 방장이 누구인지까지 알려주지 않는다
+        ensureHost(memberView(board, members, userId), userId);
 
         // 투표 중에는 후보도 못 지운다. 날짜와 인원은 그 후보들의 가격 전제라 같이 막는다
         if (voteQueryService.hasOpenVote(code)) {
             throw new BusinessException(BoardErrorCode.SETTINGS_LOCKED_BY_VOTE);
         }
 
-        Board board = findByCode(code);
         board.changeSettings(
                 TravelPeriod.of(command.startDate(), command.endDate()),
-                command.headcount(), LocalDate.now(clock),
-                (int) boardMemberRepository.countByBoard(board));
-        return info(board);
+                command.headcount(), LocalDate.now(clock), members);
+        return info(board, members);
     }
 
     // 외부 사이트를 다시 읽는 경로라 여행이 끝난 방은 막는다
@@ -176,13 +178,26 @@ public class BoardService {
                 .toList();
     }
 
+    private Board findByCodeForUpdate(String code) {
+        return boardRepository.findByCodeForUpdate(code)
+                .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
+    }
+
     private Board findByCode(String code) {
         return boardRepository.findByCode(code)
                 .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
     }
 
+    private BoardMembers members(Board board) {
+        return BoardMembers.of(boardMemberRepository.findAllByBoardOrderByIdAsc(board));
+    }
+
     private BoardInfo info(Board board) {
-        return BoardInfo.of(board, boardMemberRepository.findAllByBoardOrderByIdAsc(board));
+        return info(board, members(board));
+    }
+
+    private BoardInfo info(Board board, BoardMembers members) {
+        return BoardInfo.of(board, members);
     }
 
     private InviteCode issueCode() {
