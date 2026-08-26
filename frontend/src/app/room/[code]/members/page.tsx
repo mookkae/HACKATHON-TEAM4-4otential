@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { use, useState } from "react";
 import { QrCode } from "@/components/QrCode";
 import { AppBar, Body, Button, Dock, Screen, Sheet } from "@/components/ui";
-import { useOrigin } from "@/lib/client";
+import { useInviteShare } from "@/lib/invite";
 import { useBoard } from "@/lib/store";
 import { PAYMENT_LABEL } from "@/lib/types";
 
@@ -14,22 +14,10 @@ export default function MembersPage({
   const { code } = use(params);
   const router = useRouter();
   const { board, loading } = useBoard(code);
-  const origin = useOrigin();
   const [qrOpen, setQrOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const { url, share, copied } = useInviteShare(code, board?.name ?? "골룸방");
 
-  const inviteUrl = `${origin}/room/${code}/join`;
   const methods = board?.paymentMethods ?? [];
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
-  };
 
   return (
     <Screen>
@@ -67,27 +55,22 @@ export default function MembersPage({
             : "이 골룸방에 정해둔 결제 수단이 아직 없어요"}
         </p>
 
+        {/* 골룸원은 계속 늘어난다. 방을 만든 직후뿐 아니라 이 화면에서도 언제든 초대한다 */}
         <section className="pt-8">
           <h2 className="text-[15px] font-bold">골룸원 초대</h2>
           <p className="mt-1 text-[13px] leading-relaxed text-muted">
-            아래 링크를 공유하거나 QR을 보여주면 설치 없이 바로 들어와요
+            링크를 보내거나 QR을 보여주면 설치 없이 바로 들어와요
           </p>
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-line px-4 py-3">
-            <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
-              {inviteUrl}
-            </span>
-            <button
-              type="button"
-              onClick={copy}
-              className="min-h-11 shrink-0 text-[13px] font-semibold active:opacity-60"
-            >
-              {copied ? "복사됨" : "복사"}
-            </button>
-          </div>
+          <p className="mt-3 w-full truncate rounded-xl border border-line px-4 py-3 text-[13px] text-muted">
+            {url}
+          </p>
         </section>
       </Body>
 
       <Dock>
+        <Button onClick={() => void share()}>
+          {copied ? "링크 복사됨" : "초대 링크 공유하기"}
+        </Button>
         <Button variant="outline" onClick={() => setQrOpen(true)}>
           QR 보기
         </Button>
@@ -101,10 +84,10 @@ export default function MembersPage({
 
       <Sheet open={qrOpen} onClose={() => setQrOpen(false)} title="초대 QR 코드">
         <div className="flex justify-center py-2">
-          {origin ? <QrCode value={inviteUrl} /> : null}
+          {url.length > 0 ? <QrCode value={url} /> : null}
         </div>
         <p className="pt-2 text-center text-[13px] text-muted">
-          초대코드 <span className="font-bold text-foreground">{code}</span>
+          카메라로 찍으면 바로 참여 화면이 열려요
         </p>
       </Sheet>
     </Screen>

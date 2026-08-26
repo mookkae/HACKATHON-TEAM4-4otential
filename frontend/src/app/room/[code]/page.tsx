@@ -252,7 +252,7 @@ export default function BoardPage({
         <Body>
           <div className="pt-10">
             <Notice tone="danger">
-              {error ?? `초대코드 ${code} 에 해당하는 골룸방을 찾을 수 없어요.`}
+              {error ?? "이 링크에 해당하는 골룸방을 찾을 수 없어요."}
             </Notice>
           </div>
         </Body>

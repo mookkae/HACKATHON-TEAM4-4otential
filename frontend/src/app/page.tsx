@@ -13,40 +13,43 @@ import {
   TextInput,
 } from "@/components/ui";
 import { formatRange } from "@/lib/format";
+import { parseInviteCode } from "@/lib/invite";
 import { registerMe, useJoinedBoards, useMe } from "@/lib/store";
-import { INVITE_CODE_LENGTH } from "@/lib/types";
 
 export default function EntryPage() {
   const router = useRouter();
   const { me, loading: meLoading } = useMe();
   const { boards, loading: boardsLoading } = useJoinedBoards();
   const [name, setName] = useState("");
-  const [codeInput, setCodeInput] = useState("");
-  const [codeSheet, setCodeSheet] = useState(false);
+  const [linkInput, setLinkInput] = useState("");
+  const [linkSheet, setLinkSheet] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const openCodeSheet = () => {
-    setCodeInput("");
-    setCodeSheet(true);
+  const openLinkSheet = () => {
+    setLinkInput("");
+    setLinkSheet(true);
   };
 
+  /*
+   * 초대는 링크로 온다. 보통은 링크를 눌러 바로 들어오지만,
+   * 링크를 브라우저가 열지 못한 채 글로만 건네받는 경우가 있어 붙여넣을 자리를 남긴다.
+   */
   const goJoin = () => {
-    const code = codeInput.trim().toUpperCase();
-    // 서버가 발급하는 초대 코드는 12자다. 짧게 받으면 없는 방으로 이동한다
-    if (code.length !== INVITE_CODE_LENGTH) return;
-    setCodeSheet(false);
+    const code = parseInviteCode(linkInput);
+    if (code === null) return;
+    setLinkSheet(false);
     router.push(`/room/${code}/join`);
   };
 
   /* 이름을 서버에 등록하면 응답 쿠키가 이후 모든 요청의 신원이 된다 */
-  const start = async (next: "new" | "code") => {
+  const start = async (next: "new" | "link") => {
     setPending(true);
     setError(null);
     try {
       await registerMe(name.trim());
       if (next === "new") router.push("/room/new");
-      else openCodeSheet();
+      else openLinkSheet();
     } catch {
       setError("시작하지 못했어요. 잠시 뒤 다시 시도해 주세요");
     } finally {
@@ -113,16 +116,16 @@ export default function EntryPage() {
           <Button onClick={() => router.push("/room/new")}>
             새 골룸방 만들기
           </Button>
-          <Button variant="ghost" onClick={openCodeSheet}>
-            초대코드로 참여하기
+          <Button variant="ghost" onClick={openLinkSheet}>
+            초대 링크로 참여하기
           </Button>
         </Dock>
 
-        <CodeSheet
-          open={codeSheet}
-          value={codeInput}
-          onChange={setCodeInput}
-          onClose={() => setCodeSheet(false)}
+        <LinkSheet
+          open={linkSheet}
+          value={linkInput}
+          onChange={setLinkInput}
+          onClose={() => setLinkSheet(false)}
           onSubmit={goJoin}
         />
       </Screen>
@@ -165,24 +168,24 @@ export default function EntryPage() {
         <Button
           variant="ghost"
           disabled={name.trim().length === 0 || pending}
-          onClick={() => void start("code")}
+          onClick={() => void start("link")}
         >
-          초대코드로 참여하기
+          초대 링크로 참여하기
         </Button>
       </Dock>
 
-      <CodeSheet
-        open={codeSheet}
-        value={codeInput}
-        onChange={setCodeInput}
-        onClose={() => setCodeSheet(false)}
+      <LinkSheet
+        open={linkSheet}
+        value={linkInput}
+        onChange={setLinkInput}
+        onClose={() => setLinkSheet(false)}
         onSubmit={goJoin}
       />
     </Screen>
   );
 }
 
-function CodeSheet({
+function LinkSheet({
   open,
   value,
   onChange,
@@ -195,20 +198,25 @@ function CodeSheet({
   onClose: () => void;
   onSubmit: () => void;
 }) {
+  const ready = parseInviteCode(value) !== null;
+
   return (
-    <Sheet open={open} onClose={onClose} title="초대코드 입력">
+    <Sheet open={open} onClose={onClose} title="초대 링크 붙여넣기">
+      {/* url 로 표시하면 iOS 가 복사해 둔 주소를 키보드 위에 바로 제안한다 */}
       <TextInput
         value={value}
-        onChange={(next) => onChange(next.toUpperCase())}
-        placeholder="예: K7QDPMR3XZTA"
-        maxLength={INVITE_CODE_LENGTH}
+        onChange={onChange}
+        placeholder="받은 초대 링크를 붙여넣어 주세요"
+        inputMode="url"
         autoFocus
       />
+      {value.trim().length > 0 && !ready ? (
+        <p className="pt-2 text-[13px] text-muted">
+          초대 링크가 아닌 것 같아요. 받은 링크를 그대로 붙여넣어 주세요
+        </p>
+      ) : null}
       <div className="pt-3">
-        <Button
-          disabled={value.trim().length !== INVITE_CODE_LENGTH}
-          onClick={onSubmit}
-        >
+        <Button disabled={!ready} onClick={onSubmit}>
           참여하기
         </Button>
       </div>

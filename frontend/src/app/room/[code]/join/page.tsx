@@ -48,7 +48,7 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
         <Body>
           <div className="pt-10">
             <Notice tone="danger">
-              {error ?? `초대코드 ${code} 에 해당하는 골룸방을 찾을 수 없어요.`}
+              {error ?? "이 초대 링크에 해당하는 골룸방을 찾을 수 없어요. 링크가 만료되었거나 잘못 옮겨졌을 수 있어요."}
             </Notice>
           </div>
         </Body>
@@ -69,7 +69,11 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
       // 초대 링크로 바로 들어온 사람은 아직 신원이 없다. 먼저 만들고 참여시킨다
       if (!me) await registerMe(nickname);
       await joinBoard(code, nickname);
-      router.replace(`/room/${code}/payment`);
+      /*
+       * 결제 수단은 방 하나에 붙는 값이라 갓 들어온 사람이 먼저 만질 자리가 아니다.
+       * 링크를 누른 사람이 보고 싶은 것은 방이므로 방으로 보낸다.
+       */
+      router.replace(`/room/${code}`);
     } catch (joinError) {
       setFailure(
         joinError instanceof Error ? joinError.message : "참여하지 못했어요",
@@ -93,6 +97,7 @@ export default function JoinPage({ params }: PageProps<"/room/[code]/join">) {
             onChange={setName}
             placeholder="닉네임 입력"
             maxLength={10}
+            autoFocus
           />
         </Field>
 
