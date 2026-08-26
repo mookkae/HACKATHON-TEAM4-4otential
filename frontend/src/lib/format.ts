@@ -1,3 +1,5 @@
+import type { Availability } from "./types";
+
 /** 여행 일정에서 숙박 일수를 구한다. 서버가 nights 를 주지 않는 화면에서만 쓴다 */
 export function nightsBetween(startDate: string, endDate: string): number {
   const start = new Date(`${startDate}T00:00:00`);
@@ -20,13 +22,45 @@ export function priceLabel(price: number | null): string | null {
   return price === null ? null : formatKrw(price);
 }
 
-/** 예약할 수 없는 방. 가격이 없는 경우와 품절 표시가 붙은 경우 둘 다 포함한다 */
-export function isBlocked(room: {
+/*
+ * 카드를 어떻게 그릴지 정하는 한 곳.
+ *
+ * 예약할 수 없다는 사실 하나로 뭉치면 사용자가 다음에 할 일을 알 수 없다.
+ * 지워진 것은 되살릴 수 있고, 매진은 다시 열렸을 수 있으니 링크를 열어 볼 만하고,
+ * 값을 못 읽은 것은 우리 쪽 문제라 직접 확인해야 한다. 셋이 다른 안내를 받아야 한다.
+ */
+export type CandidateState = "OPEN" | "DELETED" | "SOLD_OUT" | "PRICE_UNKNOWN";
+
+export function candidateState(room: {
   totalWon: number | null;
+  availability?: Availability;
   soldOut: boolean;
-}): boolean {
-  return room.soldOut || room.totalWon === null;
+}): CandidateState {
+  /* 직접 입력 후보에는 서버가 매긴 상태가 없다 */
+  const availability =
+    room.availability ?? (room.soldOut ? "SOLD_OUT" : "AVAILABLE");
+
+  if (availability === "DELETED") return "DELETED";
+  if (availability === "SOLD_OUT") return "SOLD_OUT";
+  if (room.totalWon === null) return "PRICE_UNKNOWN";
+  return "OPEN";
 }
+
+/** 목록에서 뒤로 물러나게 그릴지 */
+export function isDimmed(state: CandidateState): boolean {
+  return state !== "OPEN";
+}
+
+/*
+ * 매진은 등록한 시점에 읽은 값이라 지금은 다시 열렸을 수 있다.
+ * 그래서 "예약할 수 없다" 가 아니라 그때 마감이었다고만 적는다.
+ */
+export const STATE_NOTICE: Record<CandidateState, string | null> = {
+  OPEN: null,
+  DELETED: "지워진 숙소입니다",
+  SOLD_OUT: "예약 마감된 숙소입니다",
+  PRICE_UNKNOWN: "이 날짜의 가격을 불러오지 못했어요",
+};
 
 /*
  * 취소정책 문구는 야놀자만 원문이 없어 서버가 무료취소 여부에서 만들어 준다.

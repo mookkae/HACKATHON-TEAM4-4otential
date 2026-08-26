@@ -13,7 +13,14 @@ import {
   Screen,
   TextInput,
 } from "@/components/ui";
-import { cancelLabel, formatSince, stayTimeLabel } from "@/lib/format";
+import {
+  cancelLabel,
+  candidateState,
+  formatSince,
+  isDimmed,
+  STATE_NOTICE,
+  stayTimeLabel,
+} from "@/lib/format";
 import {
   addComment,
   removeCandidate,
@@ -327,15 +334,25 @@ export default function CandidateDetailPage({
         </section>
       </Body>
 
+      {/*
+        목록에서는 이 화면으로 들어올 수 없지만 주소를 직접 열면 닿는다.
+        지워졌거나 마감된 방으로 보내면 사용자가 예약 페이지에서야 헛걸음을 알게 된다.
+      */}
       <Dock>
-        <a
-          href={candidate.linkUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-4 text-[15px] font-semibold text-white active:opacity-80"
-        >
-          예약 페이지로 이동
-        </a>
+        {isDimmed(candidateState(candidate)) ? (
+          <p className="flex min-h-12 w-full items-center justify-center rounded-xl bg-surface px-4 text-center text-[14px] font-semibold text-muted">
+            {STATE_NOTICE[candidateState(candidate)]}
+          </p>
+        ) : (
+          <a
+            href={candidate.linkUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-accent px-4 text-[15px] font-semibold text-white active:opacity-80"
+          >
+            예약 페이지로 이동
+          </a>
+        )}
       </Dock>
 
       {/* 후보를 지우면 달린 댓글까지 함께 사라진다. 그 사실을 문구에 적어 준다 */}

@@ -1,28 +1,23 @@
 "use client";
 
 /*
- * 서버에 경로가 없는 세 가지만 이 브라우저에 남긴다 — 직접 입력 후보, 좋아요, 알림 목록.
- * 서버 후보와 한 목록에 섞이므로 형태는 같게 두고, serverId 가 null 인지로만 구분한다.
+ * 서버에 경로가 없는 것만 이 브라우저에 남긴다 — 알림 목록.
  *
  * 이 파일에 남는 값은 기기를 옮기면 사라진다. 데모에서는 보이지만 다른 참여자에게는 보이지 않는다.
  */
 
-import type { BoardEvent, Candidate, Comment } from "./types";
+import type { BoardEvent, Comment } from "./types";
 
 const KEY = "golroom:local:v1";
 
 type LocalState = {
-  /** 골룸방 코드별 직접 입력 후보 */
-  manual: Record<string, Candidate[]>;
-  /** 후보 id 별 좋아요를 누른 사용자 id */
-  likes: Record<string, number[]>;
   /** 후보 id 별 댓글 */
   comments: Record<string, Comment[]>;
   /** 골룸방 코드별 알림 */
   events: Record<string, BoardEvent[]>;
 };
 
-const EMPTY: LocalState = { manual: {}, likes: {}, comments: {}, events: {} };
+const EMPTY: LocalState = { comments: {}, events: {} };
 
 let cache: LocalState = EMPTY;
 let cacheRaw: string | null = null;
@@ -61,47 +56,6 @@ export function subscribeLocal(listener: () => void) {
 
 export function localEmptyState(): LocalState {
   return EMPTY;
-}
-
-/* ── 직접 입력 후보 ─────────────────────────────────── */
-
-export function addManualCandidate(code: string, candidate: Candidate) {
-  const state = readLocal();
-  write({
-    ...state,
-    manual: {
-      ...state.manual,
-      [code]: [candidate, ...(state.manual[code] ?? [])],
-    },
-  });
-}
-
-export function removeManualCandidate(code: string, candidateId: string) {
-  const state = readLocal();
-  write({
-    ...state,
-    manual: {
-      ...state.manual,
-      [code]: (state.manual[code] ?? []).filter(
-        (candidate) => candidate.id !== candidateId,
-      ),
-    },
-  });
-}
-
-/* ── 좋아요 ─────────────────────────────────────────── */
-
-export function likesOf(candidateId: string): number[] {
-  return readLocal().likes[candidateId] ?? [];
-}
-
-export function toggleLike(candidateId: string, userId: number) {
-  const state = readLocal();
-  const current = state.likes[candidateId] ?? [];
-  const next = current.includes(userId)
-    ? current.filter((id) => id !== userId)
-    : [...current, userId];
-  write({ ...state, likes: { ...state.likes, [candidateId]: next } });
 }
 
 /* ── 댓글 ───────────────────────────────────────────── */

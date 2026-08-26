@@ -22,12 +22,10 @@ import { formatRange } from "@/lib/format";
 import { useClipboardLink } from "@/lib/paste";
 import { SAMPLE_LINKS } from "@/lib/samples";
 import {
-  addManualCandidate,
   EMPTY_QUERY,
   hasFilter,
   previewLink,
   registerCandidates,
-  toggleLike,
   useBoard,
   useCandidateList,
   useMe,
@@ -40,7 +38,6 @@ type Stage =
   | { kind: "input" }
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "manual" }
   | { kind: "select"; preview: Preview }
   | { kind: "saving" }
   | { kind: "sort" }
@@ -199,7 +196,6 @@ export default function BoardPage({
   );
   const [url, setUrl] = useState(shared);
   const [picked, setPicked] = useState<string[]>([]);
-  const [manual, setManual] = useState({ name: "", room: "", price: "" });
   const [pasteFailed, setPasteFailed] = useState(false);
 
   /*
@@ -305,24 +301,6 @@ export default function BoardPage({
     }
   };
 
-  const saveManual = () => {
-    const price = Number(manual.price.replace(/[^0-9]/g, ""));
-    if (!manual.name.trim() || !price || !me) return;
-    addManualCandidate(
-      code,
-      {
-        stayName: manual.name.trim(),
-        roomName: manual.room.trim() || "직접 입력한 방",
-        totalWon: price,
-        url: url.trim(),
-      },
-      me,
-    );
-    setManual({ name: "", room: "", price: "" });
-    setUrl("");
-    setStage({ kind: "closed" });
-  };
-
   return (
     <Screen>
       <AppBar
@@ -355,13 +333,14 @@ export default function BoardPage({
 
       <Body>
         <div className="flex items-start justify-between gap-2 pb-3">
+          {/*
+            참여자 이름은 적지 않는다. "골룸원 4명" 이 이미 인원을 말하고, 명단은 위 참여자 화면에 있다.
+            같은 굵기의 회색 두 줄이 겹치면 일정도 이름도 눈에 안 들어오고, 인원이 늘면 이름은 잘린다.
+          */}
           <div className="min-w-0">
             <p className="text-[13px] text-muted">
-              {formatRange(board.startDate, board.endDate)} · {board.headcount}명
-              · {nights}박
-            </p>
-            <p className="mt-0.5 truncate text-[13px] text-muted">
-              {board.members.map((member) => member.nickname).join(", ")}
+              {formatRange(board.startDate, board.endDate)} · 골룸원{" "}
+              {board.headcount}명
             </p>
           </div>
           <button
@@ -503,12 +482,8 @@ export default function BoardPage({
                   <CandidateCard
                     candidate={candidate}
                     nights={nights}
-                    liked={me ? candidate.likedBy.includes(me.id) : false}
                     onOpen={() =>
                       router.push(`/room/${code}/candidate/${candidate.id}`)
-                    }
-                    onToggleLike={() =>
-                      me ? toggleLike(candidate.id, me.id) : undefined
                     }
                   />
                 </li>
@@ -710,49 +685,11 @@ export default function BoardPage({
           {stage.kind === "error" ? stage.message : ""}
         </Notice>
         <p className="py-3 text-[13px] leading-relaxed text-muted">
-          숙소 이름과 가격을 직접 입력하면 후보로 담을 수 있어요
+          주소가 맞는지 확인하고 다시 넣어 주세요. 야놀자 · 여기어때 · 에어비앤비만 읽을 수 있어요.
         </p>
-        <div className="space-y-2">
-          <Button onClick={() => setStage({ kind: "manual" })}>
-            직접 입력하기
-          </Button>
-          <Button variant="ghost" onClick={() => setStage({ kind: "input" })}>
-            링크 다시 넣기
-          </Button>
-        </div>
-      </Sheet>
-
-      {/* 직접 입력 후보는 서버에 저장되지 않는다. 이 기기에서만 보인다 */}
-      <Sheet
-        open={stage.kind === "manual"}
-        onClose={() => setStage({ kind: "closed" })}
-        title="직접 입력하기"
-      >
-        <Notice>이 기기에만 저장돼요. 다른 참여자에게는 보이지 않아요.</Notice>
-        <Field label="숙소 이름">
-          <TextInput
-            value={manual.name}
-            onChange={(value) => setManual({ ...manual, name: value })}
-            placeholder="예: 경주 게스트하우스"
-          />
-        </Field>
-        <Field label="방 이름">
-          <TextInput
-            value={manual.room}
-            onChange={(value) => setManual({ ...manual, room: value })}
-            placeholder="예: 2인실"
-          />
-        </Field>
-        <Field label={`총액 (${nights}박 기준)`}>
-          <TextInput
-            value={manual.price}
-            onChange={(value) => setManual({ ...manual, price: value })}
-            placeholder="예: 180000"
-          />
-        </Field>
-        <div className="pt-2">
-          <Button onClick={saveManual}>후보로 담기</Button>
-        </div>
+        <Button onClick={() => setStage({ kind: "input" })}>
+          링크 다시 넣기
+        </Button>
       </Sheet>
 
       {/* 링크 하나에 방이 여러 개면 원하는 방을 복수로 고른다 */}

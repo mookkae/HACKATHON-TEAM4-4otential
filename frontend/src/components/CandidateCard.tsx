@@ -2,14 +2,17 @@
 
 import {
   cancelLabel,
+  candidateState,
   formatKrw,
   formatSince,
-  isBlocked,
+  isDimmed,
+  STATE_NOTICE,
   stayTimeLabel,
 } from "@/lib/format";
 import {
   PLATFORM_LABEL,
   type Candidate,
+  type Platform,
   type PreviewRoom,
 } from "@/lib/types";
 
@@ -78,15 +81,15 @@ function PriceLine({
 }
 
 /*
- * "신규 등록 숙소는 배경색을 다르게" 를 판정한다.
- * 마지막으로 본 시점을 서버가 들고 있지 않아 시간으로 가른다. 골룸원이 링크를 올리고
- * 이야기를 나누는 동안만 눈에 띄면 되므로 길게 잡을 이유가 없다.
+ * 어느 사이트에서 온 값인지 이름에만 두른다.
+ * 카드 전체를 감싸면 목록에서 카드끼리 구분되지 않고, 강조하려던 출처도 같이 묻힌다.
  */
-const JUST_ADDED_MINUTES = 10;
-
-function isJustAdded(registeredAt: string): boolean {
-  const elapsed = Date.now() - new Date(registeredAt).getTime();
-  return elapsed >= 0 && elapsed < JUST_ADDED_MINUTES * 60 * 1000;
+function PlatformBadge({ platform }: { platform: Platform }) {
+  return (
+    <span className="shrink-0 rounded-md border border-line bg-surface px-1.5 py-0.5 text-[11px] font-semibold text-foreground">
+      {PLATFORM_LABEL[platform]}
+    </span>
+  );
 }
 
 /*
@@ -96,31 +99,28 @@ function isJustAdded(registeredAt: string): boolean {
 export function CandidateCard({
   candidate,
   nights,
-  liked,
   onOpen,
-  onToggleLike,
 }: {
   candidate: Candidate;
   nights: number;
-  liked: boolean;
   onOpen?: () => void;
-  onToggleLike?: () => void;
 }) {
-  const blocked = isBlocked(candidate);
+  const state = candidateState(candidate);
+  const dimmed = isDimmed(state);
   const place = [candidate.address, candidate.locationDescription]
     .filter((part) => part && part.trim().length > 0)
     .join(" · ");
-  const justAdded = isJustAdded(candidate.registeredAt);
 
   return (
     <article
-      className={`rounded-2xl border p-3 ${blocked ? "opacity-50" : ""} ${
-        justAdded ? "border-accent bg-brand-soft" : "border-line"
+      className={`rounded-2xl border border-line p-3 ${
+        dimmed ? "opacity-55 grayscale" : ""
       }`}
     >
-      <div className="flex items-center justify-between pb-2 text-[12px] text-muted">
-        <span className="truncate">
-          {PLATFORM_LABEL[candidate.platform]} ·{" "}
+      {/* 플랫폼마다 가격과 혜택이 다른 것이 이 기능의 핵심이라 출처를 흐리지 않는다 */}
+      <div className="flex items-center gap-2 pb-2 text-[12px] text-muted">
+        <PlatformBadge platform={candidate.platform} />
+        <span className="min-w-0 truncate">
           {candidate.registrant.nickname} 등록 ·{" "}
           {formatSince(candidate.registeredAt)}
         </span>
@@ -133,10 +133,17 @@ export function CandidateCard({
           size="sm"
         />
 
+        {/*
+          예약할 수 없는 후보는 상세로 못 들어간다. 들어가 봐야 지도와 편의시설뿐인데
+          "예약 페이지로 이동" 이 눌리면 이미 없는 방으로 보내게 된다.
+          카드에 사유가 이미 적혀 있어 눌러서 더 알아낼 것도 없다.
+        */}
         <button
           type="button"
           onClick={onOpen}
-          className="min-w-0 flex-1 text-left"
+          disabled={dimmed}
+          aria-label={dimmed ? `${candidate.stayName} — ${STATE_NOTICE[state]}` : undefined}
+          className="min-w-0 flex-1 text-left disabled:cursor-default"
         >
           <h3 className="truncate text-[15px] font-bold">
             {candidate.stayName}
@@ -148,9 +155,9 @@ export function CandidateCard({
             <p className="mt-0.5 truncate text-[12px] text-muted">{place}</p>
           ) : null}
 
-          {blocked ? (
+          {STATE_NOTICE[state] ? (
             <p className="mt-2 text-[13px] font-semibold text-danger">
-              이 날짜에는 예약할 수 없어요
+              {STATE_NOTICE[state]}
             </p>
           ) : (
             <div className="mt-2">
@@ -170,20 +177,6 @@ export function CandidateCard({
           )}
         </button>
 
-        <div className="flex shrink-0 flex-col items-center justify-start">
-          <button
-            type="button"
-            onClick={onToggleLike}
-            aria-pressed={liked}
-            aria-label="좋아요"
-            className="flex size-11 items-center justify-center text-[15px] active:opacity-60"
-          >
-            {liked ? "♥" : "♡"}
-          </button>
-          <span className="text-[11px] text-muted">
-            {candidate.likedBy.length}
-          </span>
-        </div>
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-[12px] text-muted">
@@ -220,13 +213,16 @@ export function CandidateHero({
         src={candidate.imageUrl}
         size="lg"
       />
-      <h2 className="mt-3 text-[19px] font-bold">{candidate.stayName}</h2>
+      <div className="mt-3 flex items-center gap-2">
+        <PlatformBadge platform={candidate.platform} />
+      </div>
+      <h2 className="mt-1.5 text-[19px] font-bold">{candidate.stayName}</h2>
       <p className="mt-0.5 text-[13px] text-muted">{candidate.roomName}</p>
       {place ? <p className="text-[13px] text-muted">{place}</p> : null}
       <p className="mt-3 text-[11px] text-muted">{nights}박 총액</p>
-      {isBlocked(candidate) ? (
+      {STATE_NOTICE[candidateState(candidate)] ? (
         <p className="text-[17px] font-bold text-danger">
-          이 날짜에는 예약할 수 없어요
+          {STATE_NOTICE[candidateState(candidate)]}
         </p>
       ) : (
         <PriceLine
@@ -254,7 +250,9 @@ export function RoomOptionRow({
   selected: boolean;
   onToggle: () => void;
 }) {
-  const blocked = isBlocked(room);
+  /* 아직 담기 전이라 지워진 상태는 있을 수 없다. 매진과 가격 없음만 걸린다 */
+  const state = candidateState(room);
+  const blocked = isDimmed(state);
 
   return (
     <button
@@ -284,9 +282,9 @@ export function RoomOptionRow({
             {stayTimeLabel(room)}
           </p>
         ) : null}
-        {blocked ? (
+        {STATE_NOTICE[state] ? (
           <p className="mt-1 text-[13px] font-semibold text-danger">
-            이 날짜에는 예약할 수 없어요
+            {STATE_NOTICE[state]}
           </p>
         ) : (
           <div className="mt-1">

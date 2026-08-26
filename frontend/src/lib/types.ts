@@ -3,21 +3,15 @@
  * 이전에는 설계 문서 기준의 넓은 타입을 썼는데, 서버가 주지 않는 값(1박/총액 기준, 세금 포함 여부,
  * 정원, 침대 구성, 혜택 목록)을 화면이 기대하다 빈칸으로만 보였다. 서버가 주는 것만 남긴다.
  *
- * 예외는 둘이다. MANUAL 플랫폼과 좋아요는 서버에 경로가 없고 브라우저 저장소로만 도는 목이라
- * 타입에는 남기되 서버로 보내지 않는다. local.ts 가 그 값을 관리한다.
  */
 
 /** 서버가 아는 플랫폼. 링크 파서가 있는 것만 있다 */
 export type Platform = "YANOLJA" | "YEOGI" | "AIRBNB";
 
-/** 직접 입력은 서버에 저장되지 않는다. 이 브라우저에만 남는 목이다 */
-export type CandidatePlatform = Platform | "MANUAL";
-
-export const PLATFORM_LABEL: Record<CandidatePlatform, string> = {
+export const PLATFORM_LABEL: Record<Platform, string> = {
   YANOLJA: "야놀자",
   YEOGI: "여기어때",
   AIRBNB: "에어비앤비",
-  MANUAL: "직접 입력",
 };
 
 /** 서버 enum 과 이름이 같아야 그대로 실어 보낼 수 있다 */
@@ -81,6 +75,8 @@ export type BoardSummary = {
 
 export type Registrant = { userId: number; nickname: string };
 
+export type Availability = "AVAILABLE" | "SOLD_OUT" | "DELETED";
+
 /** 서버가 내려주는 후보 카드 그대로 */
 export type ServerCandidate = {
   id: number;
@@ -108,23 +104,20 @@ export type ServerCandidate = {
   /** "8% 쿠폰 적용가" 같은 문구. 여기어때만 주고 없을 때가 더 많아 그 줄을 안 그리면 된다 */
   benefit: string | null;
   soldOut: boolean;
+  /** 지워진 후보도 목록에 남는다. 던진 표와 남긴 코멘트가 사라지지 않게 하기 위해서다 */
+  deleted: boolean;
+  /** soldOut 과 deleted 에서 서버가 뽑아 주는 값. 카드를 어떻게 그릴지는 이것 하나로 정한다 */
+  availability: Availability;
   registrant: Registrant;
   registeredAt: string;
   /** 카드의 말풍선 숫자. 후보에 달린 코멘트 수다 */
   commentCount: number;
 };
 
-/*
- * 화면이 쓰는 후보. 서버 후보와 직접 입력 후보를 같은 목록에 담기 위해 id 를 문자열로 통일한다.
- * 서버에서 온 것은 "12", 직접 입력한 것은 "manual:<uuid>" 다.
- */
-export type Candidate = Omit<ServerCandidate, "id" | "platform"> & {
+/** 화면이 쓰는 후보. 상세 화면의 주소에 실려 다니므로 id 를 문자열로 들고 다닌다 */
+export type Candidate = Omit<ServerCandidate, "id"> & {
   id: string;
-  platform: CandidatePlatform;
-  /** 직접 입력 후보는 서버에 없으므로 null 이고, 삭제도 브라우저 저장소에서만 일어난다 */
-  serverId: number | null;
-  /** 좋아요는 서버에 경로가 없어 이 브라우저에만 남는다 */
-  likedBy: number[];
+  serverId: number;
 };
 
 export type PreviewRoom = {

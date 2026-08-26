@@ -5,8 +5,6 @@
  * 목 저장소이던 시절에는 모든 값이 동기라 화면이 바로 읽었지만, 이제는 서버에서 오므로
  * 훅이 로딩과 실패를 함께 돌려준다. 화면은 그 셋을 모두 그려야 한다.
  *
- * 서버 후보와 이 브라우저에만 있는 직접 입력 후보를 한 목록으로 합치는 것도 여기서 한다.
- * 화면은 둘을 구분하지 않고, 삭제할 때만 serverId 로 갈라진다.
  */
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
@@ -123,11 +121,11 @@ export function useJoinedBoards(): {
   return { boards: loaded ?? [], loading: loaded === null };
 }
 
-/* ── 후보 합치기 ────────────────────────────────────── */
+/* ── 후보 ───────────────────────────────────────────── */
 
 function toCandidate(server: ServerCandidate): Candidate {
   const id = String(server.id);
-  return { ...server, id, serverId: server.id, likedBy: local.likesOf(id) };
+  return { ...server, id, serverId: server.id };
 }
 
 /* ── 골룸방 하나 ────────────────────────────────────── */
@@ -200,7 +198,7 @@ export function useBoard(
   const [data, setData] = useState<BoardData | null>(null);
   const { me, loading: meLoading } = useMe();
 
-  // 좋아요와 직접 입력 후보는 브라우저 저장소에 있어, 다른 탭에서 바뀌면 여기도 따라 갱신된다
+  // 좋아요와 알림은 브라우저 저장소에 있어, 다른 탭에서 바뀌면 여기도 따라 갱신된다
   const localState = useSyncExternalStore(
     local.subscribeLocal,
     local.readLocal,
@@ -228,13 +226,7 @@ export function useBoard(
   const board = fresh ? data.board : null;
   const server = fresh ? data.server : [];
 
-  const candidates: Candidate[] = [
-    ...server.map(toCandidate),
-    ...(localState.manual[code] ?? []).map((candidate) => ({
-      ...candidate,
-      likedBy: localState.likes[candidate.id] ?? [],
-    })),
-  ];
+  const candidates: Candidate[] = server.map(toCandidate);
 
   return {
     board,
@@ -321,12 +313,6 @@ export function useCandidateList(
   } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  const localState = useSyncExternalStore(
-    local.subscribeLocal,
-    local.readLocal,
-    local.localEmptyState,
-  );
-
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
@@ -383,21 +369,9 @@ export function useCandidateList(
 
   const server = pages.flatMap((page) => page.candidates).map(toCandidate);
 
-  /*
-   * 직접 입력 후보는 이 브라우저에만 있어 서버 정렬·필터를 타지 못한다.
-   * 체크인 시각도 취소정책도 없으므로, 조건을 걸었을 때 보여주면 조건에 맞는다고 거짓말하는 셈이다.
-   * 조건이 없을 때만 맨 위에 둔다.
-   */
-  const manual = hasFilter(query)
-    ? []
-    : (localState.manual[code] ?? []).map((candidate) => ({
-        ...candidate,
-        likedBy: localState.likes[candidate.id] ?? [],
-      }));
-
   return {
-    candidates: [...manual, ...server],
-    total: (last?.totalElements ?? 0) + manual.length,
+    candidates: server,
+    total: last?.totalElements ?? 0,
     hasNext,
     loading: enabled && !fresh,
     loadingMore,
@@ -454,57 +428,8 @@ export async function registerCandidates(
   return created.map(toCandidate);
 }
 
-/** 직접 입력 후보는 서버에 경로가 없어 이 브라우저에만 쌓인다 */
-export function addManualCandidate(
-  code: string,
-  input: { stayName: string; roomName: string; totalWon: number; url: string },
-  me: Me,
-) {
-  const candidate: Candidate = {
-    id: `manual:${crypto.randomUUID()}`,
-    serverId: null,
-    platform: "MANUAL",
-    stayName: input.stayName,
-    roomName: input.roomName,
-    address: null,
-    locationDescription: null,
-    latitude: null,
-    longitude: null,
-    imageUrl: null,
-    linkUrl: input.url,
-    totalWon: input.totalWon,
-    originalWon: null,
-    discountRate: null,
-    checkInText: null,
-    checkInFrom: null,
-    checkOutText: null,
-    checkOutUntil: null,
-    freeCancellation: false,
-    cancelPolicy: "직접 확인 필요",
-    // 직접 입력은 숙소명·방 이름·총액만 받는다. 나머지는 물어볼 곳이 없다
-    amenities: [],
-    benefit: null,
-    soldOut: false,
-    registrant: { userId: me.id, nickname: me.nickname },
-    registeredAt: new Date().toISOString(),
-    // 직접 입력 후보는 서버에 없어 코멘트를 달 곳도 없다
-    commentCount: 0,
-    likedBy: [],
-  };
-  local.addManualCandidate(code, candidate);
-  local.pushEvent(code, "CANDIDATE_ADDED", me.nickname, input.stayName);
-}
-
 export async function removeCandidate(code: string, candidate: Candidate) {
-  if (candidate.serverId === null) {
-    local.removeManualCandidate(code, candidate.id);
-    return;
-  }
   await api.removeCandidate(code, candidate.serverId);
-}
-
-export function toggleLike(candidateId: string, userId: number) {
-  local.toggleLike(candidateId, userId);
 }
 
 /* ── 댓글 ───────────────────────────────────────────── */
