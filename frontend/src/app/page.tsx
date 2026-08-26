@@ -23,12 +23,16 @@ export default function EntryPage() {
   const [error, setError] = useState<string | null>(null);
 
   /* 이름을 서버에 등록하면 응답 쿠키가 이후 모든 요청의 신원이 된다 */
+  /*
+   * 등록만 하고 화면을 옮기지 않는다.
+   * me 가 채워지면 이 화면이 참여 중인 방 목록으로 바뀐다 — 만들기는 그 화면의 버튼이 맡는다.
+   * 초대 링크로 들어와 이름만 만든 사람에게는 만들기가 아니라 목록이 첫 화면이어야 한다.
+   */
   const start = async () => {
     setPending(true);
     setError(null);
     try {
       await registerMe(name.trim());
-      router.push("/room/new");
     } catch {
       setError("시작하지 못했어요. 잠시 뒤 다시 시도해 주세요");
     } finally {
@@ -139,7 +143,7 @@ export default function EntryPage() {
           disabled={name.trim().length === 0 || pending}
           onClick={() => void start()}
         >
-          {pending ? "시작하는 중…" : "골룸방 만들기"}
+          {pending ? "시작하는 중…" : "시작하기"}
         </Button>
       </Dock>
     </Screen>
