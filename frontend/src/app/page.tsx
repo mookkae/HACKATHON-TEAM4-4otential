@@ -9,11 +9,9 @@ import {
   Field,
   Notice,
   Screen,
-  Sheet,
   TextInput,
 } from "@/components/ui";
 import { formatRange } from "@/lib/format";
-import { parseInviteCode } from "@/lib/invite";
 import { registerMe, useJoinedBoards, useMe } from "@/lib/store";
 
 export default function EntryPage() {
@@ -21,35 +19,16 @@ export default function EntryPage() {
   const { me, loading: meLoading } = useMe();
   const { boards, loading: boardsLoading } = useJoinedBoards();
   const [name, setName] = useState("");
-  const [linkInput, setLinkInput] = useState("");
-  const [linkSheet, setLinkSheet] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const openLinkSheet = () => {
-    setLinkInput("");
-    setLinkSheet(true);
-  };
-
-  /*
-   * 초대는 링크로 온다. 보통은 링크를 눌러 바로 들어오지만,
-   * 링크를 브라우저가 열지 못한 채 글로만 건네받는 경우가 있어 붙여넣을 자리를 남긴다.
-   */
-  const goJoin = () => {
-    const code = parseInviteCode(linkInput);
-    if (code === null) return;
-    setLinkSheet(false);
-    router.push(`/room/${code}/join`);
-  };
-
   /* 이름을 서버에 등록하면 응답 쿠키가 이후 모든 요청의 신원이 된다 */
-  const start = async (next: "new" | "link") => {
+  const start = async () => {
     setPending(true);
     setError(null);
     try {
       await registerMe(name.trim());
-      if (next === "new") router.push("/room/new");
-      else openLinkSheet();
+      router.push("/room/new");
     } catch {
       setError("시작하지 못했어요. 잠시 뒤 다시 시도해 주세요");
     } finally {
@@ -77,7 +56,7 @@ export default function EntryPage() {
       <Screen>
         <Body>
           <h1 className="pt-8 text-[22px] font-bold leading-snug">
-            {me.nickname}님, 다시 오셨네요
+            {me.nickname}님, 환영합니다
           </h1>
           <p className="mt-1 text-[14px] text-muted">참여 중인 골룸방</p>
 
@@ -116,18 +95,7 @@ export default function EntryPage() {
           <Button onClick={() => router.push("/room/new")}>
             새 골룸방 만들기
           </Button>
-          <Button variant="ghost" onClick={openLinkSheet}>
-            초대 링크로 참여하기
-          </Button>
         </Dock>
-
-        <LinkSheet
-          open={linkSheet}
-          value={linkInput}
-          onChange={setLinkInput}
-          onClose={() => setLinkSheet(false)}
-          onSubmit={goJoin}
-        />
       </Screen>
     );
   }
@@ -169,65 +137,11 @@ export default function EntryPage() {
         <Button
           size="lg"
           disabled={name.trim().length === 0 || pending}
-          onClick={() => void start("new")}
+          onClick={() => void start()}
         >
           {pending ? "시작하는 중…" : "골룸방 만들기"}
         </Button>
-        <Button
-          variant="ghost"
-          disabled={name.trim().length === 0 || pending}
-          onClick={() => void start("link")}
-        >
-          초대 링크로 참여하기
-        </Button>
       </Dock>
-
-      <LinkSheet
-        open={linkSheet}
-        value={linkInput}
-        onChange={setLinkInput}
-        onClose={() => setLinkSheet(false)}
-        onSubmit={goJoin}
-      />
     </Screen>
-  );
-}
-
-function LinkSheet({
-  open,
-  value,
-  onChange,
-  onClose,
-  onSubmit,
-}: {
-  open: boolean;
-  value: string;
-  onChange: (value: string) => void;
-  onClose: () => void;
-  onSubmit: () => void;
-}) {
-  const ready = parseInviteCode(value) !== null;
-
-  return (
-    <Sheet open={open} onClose={onClose} title="초대 링크 붙여넣기">
-      {/* url 로 표시하면 iOS 가 복사해 둔 주소를 키보드 위에 바로 제안한다 */}
-      <TextInput
-        value={value}
-        onChange={onChange}
-        placeholder="받은 초대 링크를 붙여넣어 주세요"
-        inputMode="url"
-        autoFocus
-      />
-      {value.trim().length > 0 && !ready ? (
-        <p className="pt-2 text-[13px] text-muted">
-          초대 링크가 아닌 것 같아요. 받은 링크를 그대로 붙여넣어 주세요
-        </p>
-      ) : null}
-      <div className="pt-3">
-        <Button disabled={!ready} onClick={onSubmit}>
-          참여하기
-        </Button>
-      </div>
-    </Sheet>
   );
 }

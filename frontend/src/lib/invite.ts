@@ -2,7 +2,6 @@
 
 import { useCallback, useState } from "react";
 import { useOrigin } from "@/lib/client";
-import { INVITE_CODE_LENGTH } from "@/lib/types";
 
 /*
  * 초대는 링크 하나로 끝난다.
@@ -12,26 +11,8 @@ import { INVITE_CODE_LENGTH } from "@/lib/types";
  * 그래서 길다. 길면 옮겨 적을 수 없으니 화면에 코드를 보여주지 않고 링크만 다룬다.
  */
 
-/* 서버 InviteCode 와 같은 알파벳이다. 헷갈리는 O·I·0·1 은 빠져 있다 */
-const IN_URL = new RegExp(`/room/([A-HJ-NP-Z2-9]{${INVITE_CODE_LENGTH}})`, "i");
-const ALONE = new RegExp(`^[A-HJ-NP-Z2-9]{${INVITE_CODE_LENGTH}}$`, "i");
-
 export function inviteUrl(origin: string, code: string): string {
   return `${origin}/room/${code}/join`;
-}
-
-/**
- * 붙여넣은 초대 링크에서 방 코드를 건져낸다.
- * 메신저가 링크를 문장에 섞어 보내도, 코드만 떼어 붙여넣어도 같은 방으로 이어진다.
- * 주소 안의 자리를 먼저 보는 이유는, 도메인에도 같은 길이의 글자가 이어질 수 있어서다.
- */
-export function parseInviteCode(text: string): string | null {
-  const trimmed = text.trim();
-
-  const inUrl = trimmed.match(IN_URL);
-  if (inUrl) return inUrl[1].toUpperCase();
-
-  return ALONE.test(trimmed) ? trimmed.toUpperCase() : null;
 }
 
 export type InviteShare = {
