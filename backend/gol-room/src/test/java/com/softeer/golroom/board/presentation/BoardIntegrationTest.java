@@ -215,7 +215,7 @@ class BoardIntegrationTest extends IntegrationTestSupport {
         // given : 방장이 결제수단 두 개를 정해둔다
         Cookie owner = register("김골룸");
         String code = readCode(createBoard(owner));
-        changePaymentMethods(code, owner, "[\"KAKAO_PAY\",\"NOL_MONEY\"]")
+        changePaymentMethods(code, owner, "[\"KAKAO_PAY\",\"KB_CARD\"]")
                 .andExpect(status().isOk());
 
         // when : 참여자가 들어와 방을 조회한다

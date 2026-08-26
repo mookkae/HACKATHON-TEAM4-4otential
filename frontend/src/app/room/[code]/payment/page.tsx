@@ -6,9 +6,10 @@ import {
   AppBar,
   Body,
   Button,
-  Chip,
   Dock,
   Notice,
+  OptionGrid,
+  OptionTile,
   Screen,
 } from "@/components/ui";
 import { changePaymentMethods, useBoard } from "@/lib/store";
@@ -76,16 +77,18 @@ export default function PaymentPage({
               <h2 className="text-[13px] font-semibold text-muted">
                 {group.label}
               </h2>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {group.methods.map((method) => (
-                  <Chip
-                    key={method}
-                    selected={current.includes(method)}
-                    onClick={() => toggle(method)}
-                  >
-                    {PAYMENT_LABEL[method]}
-                  </Chip>
-                ))}
+              <div className="mt-2">
+                <OptionGrid>
+                  {group.methods.map((method) => (
+                    <OptionTile
+                      key={method}
+                      selected={current.includes(method)}
+                      onClick={() => toggle(method)}
+                    >
+                      {PAYMENT_LABEL[method]}
+                    </OptionTile>
+                  ))}
+                </OptionGrid>
               </div>
             </section>
           ))

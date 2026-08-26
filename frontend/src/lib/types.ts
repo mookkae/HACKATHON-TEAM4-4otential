@@ -16,29 +16,58 @@ export const PLATFORM_LABEL: Record<Platform, string> = {
 
 /** 서버 enum 과 이름이 같아야 그대로 실어 보낼 수 있다 */
 export type PaymentMethod =
-  | "NAVER_PAY"
   | "KAKAO_PAY"
+  | "NAVER_PAY"
   | "TOSS_PAY"
-  | "NOL_MONEY"
+  | "KB_CARD"
+  | "SHINHAN_CARD"
+  | "HANA_CARD"
   | "HYUNDAI_CARD"
-  | "SHINHAN_CARD";
+  | "BC_CARD"
+  | "NH_CARD"
+  | "WOORI_CARD"
+  | "KAKAO_BANK_CARD"
+  | "TOSS_BANK_CARD"
+  | "K_BANK_CARD";
 
 export const PAYMENT_LABEL: Record<PaymentMethod, string> = {
-  NAVER_PAY: "네이버페이",
   KAKAO_PAY: "카카오페이",
-  TOSS_PAY: "토스",
-  NOL_MONEY: "NOL 머니",
-  HYUNDAI_CARD: "현대카드",
-  SHINHAN_CARD: "신한카드",
+  NAVER_PAY: "네이버페이",
+  TOSS_PAY: "토스페이",
+  KB_CARD: "KB Pay(국민)",
+  SHINHAN_CARD: "신한(SOL페이)",
+  HANA_CARD: "하나Pay",
+  HYUNDAI_CARD: "현대",
+  BC_CARD: "비씨(페이북)",
+  NH_CARD: "농협(NH페이)",
+  WOORI_CARD: "우리",
+  KAKAO_BANK_CARD: "카카오뱅크",
+  TOSS_BANK_CARD: "토스뱅크",
+  K_BANK_CARD: "케이뱅크",
 };
 
 /** 간편결제와 카드는 고르는 기준이 달라 화면에서도 나눠 보여준다 */
 export const PAYMENT_GROUPS: { label: string; methods: PaymentMethod[] }[] = [
   {
     label: "간편결제",
-    methods: ["NAVER_PAY", "KAKAO_PAY", "TOSS_PAY", "NOL_MONEY"],
+    methods: ["KAKAO_PAY", "NAVER_PAY", "TOSS_PAY"],
   },
-  { label: "신용 · 체크카드", methods: ["HYUNDAI_CARD", "SHINHAN_CARD"] },
+  {
+    label: "신용/체크카드",
+    /* 카카오뱅크·토스뱅크·케이뱅크는 은행이 아니라 그 은행이 발급한 체크카드다 */
+    methods: [
+      "KB_CARD",
+      "SHINHAN_CARD",
+      "HANA_CARD",
+      "HYUNDAI_CARD",
+      "BC_CARD",
+      "NH_CARD",
+      "WOORI_CARD",
+      "KAKAO_BANK_CARD",
+      "TOSS_BANK_CARD",
+      "K_BANK_CARD",
+    ],
+  },
 ];
 
 /** 서버의 InviteCode.LENGTH 와 같아야 한다. 화면이 짧게 받으면 없는 방으로 이동한다 */

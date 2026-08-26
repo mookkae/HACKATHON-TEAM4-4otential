@@ -81,10 +81,10 @@ class BoardTest {
                 Set.of(PaymentMethod.KAKAO_PAY, PaymentMethod.TOSS_PAY)));
 
         // when : 참여자가 하나만 남기고 다시 고른다
-        board.changePaymentMethods(new LinkedHashSet<>(Set.of(PaymentMethod.NOL_MONEY)));
+        board.changePaymentMethods(new LinkedHashSet<>(Set.of(PaymentMethod.KB_CARD)));
 
         // then : 화면이 보여준 체크 상태 그대로여야 하므로 이전 값은 사라진다
-        assertThat(board.getPaymentMethods()).containsExactly(PaymentMethod.NOL_MONEY);
+        assertThat(board.getPaymentMethods()).containsExactly(PaymentMethod.KB_CARD);
     }
 
     @DisplayName("결제수단은 처음에는 비어 있다")

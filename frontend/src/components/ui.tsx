@@ -249,6 +249,39 @@ export function Chip({
   );
 }
 
+/*
+ * 고를 것이 열 개를 넘으면 흘려 배치한 Chip 은 이름 길이에 따라 줄마다 개수가 달라진다.
+ * 폭이 같은 칸으로 격자를 만들어 두면 목록이 길어져도 눈으로 훑는 자리가 고정된다.
+ */
+export function OptionGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-3 gap-2">{children}</div>;
+}
+
+export function OptionTile({
+  children,
+  selected,
+  onClick,
+}: {
+  children: ReactNode;
+  selected?: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={`min-h-14 rounded-xl border px-2 text-[14px] leading-tight transition-colors ${
+        selected
+          ? "border-accent bg-brand-soft font-medium text-accent"
+          : "border-line text-muted active:bg-surface"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function Stepper({
   value,
   onChange,

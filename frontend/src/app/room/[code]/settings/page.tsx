@@ -6,10 +6,11 @@ import {
   AppBar,
   Body,
   Button,
-  Chip,
   Dock,
   Field,
   Notice,
+  OptionGrid,
+  OptionTile,
   Screen,
   TextInput,
 } from "@/components/ui";
@@ -80,17 +81,17 @@ export default function SettingsPage({
             {PAYMENT_GROUPS.map((group) => (
               <div key={group.label}>
                 <p className="pb-2 text-[13px] text-muted">{group.label}</p>
-                <div className="flex flex-wrap gap-2">
+                <OptionGrid>
                   {group.methods.map((method) => (
-                    <Chip
+                    <OptionTile
                       key={method}
                       selected={current.includes(method)}
                       onClick={() => toggle(method)}
                     >
                       {PAYMENT_LABEL[method]}
-                    </Chip>
+                    </OptionTile>
                   ))}
-                </div>
+                </OptionGrid>
               </div>
             ))}
           </div>
