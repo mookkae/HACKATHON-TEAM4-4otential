@@ -92,7 +92,10 @@ public class VoteService {
 
     @Transactional
     public VoteResult cast(Long voteId, Long candidateId, Long userId) {
-        Vote vote = findVote(voteId);
+        // 같은 후보를 겹쳐 누르면 존재 확인과 삽입/삭제가 원자적이지 않아 서로 충돌한다.
+        // 투표 행을 잠가 같은 투표에 대한 캐스팅을 직렬화한다
+        Vote vote = voteRepository.findByIdForUpdate(voteId)
+                .orElseThrow(() -> new BusinessException(VoteErrorCode.VOTE_NOT_FOUND));
         Board board = vote.getBoard();
         BoardInfo info = boardService.findAsMember(board.getCode(), userId);
         User voter = userService.getById(userId);
