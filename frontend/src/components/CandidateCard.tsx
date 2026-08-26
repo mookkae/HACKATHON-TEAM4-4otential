@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import {
   cancelLabel,
   candidateState,
@@ -93,6 +94,18 @@ function PlatformBadge({ platform }: { platform: Platform }) {
 }
 
 /*
+ * 취소정책과 체크인/아웃. 숙소를 고르는 기준이라 카드 아래에서 흘려보내지 않고 각각 담아 둔다.
+ * 피그마의 status-chip 자리다.
+ */
+function StatusChip({ children }: { children: ReactNode }) {
+  return (
+    <span className="rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-muted-strong">
+      {children}
+    </span>
+  );
+}
+
+/*
  * Figma 홈 화면의 후보 카드다.
  * 가격이 비어 있으면 그 날짜에 예약이 불가능하다는 뜻이라 0 원 대신 사유를 적는다.
  */
@@ -145,10 +158,10 @@ export function CandidateCard({
           aria-label={dimmed ? `${candidate.stayName} — ${STATE_NOTICE[state]}` : undefined}
           className="min-w-0 flex-1 text-left disabled:cursor-default"
         >
-          <h3 className="truncate text-[15px] font-bold">
+          <h3 className="truncate text-[16px] font-bold">
             {candidate.stayName}
           </h3>
-          <p className="mt-0.5 truncate text-[12px] text-muted">
+          <p className="mt-0.5 truncate text-[12px] text-muted-strong">
             {candidate.roomName}
           </p>
           {place ? (
@@ -179,10 +192,10 @@ export function CandidateCard({
 
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-2 text-[12px] text-muted">
-        <span>{cancelLabel(candidate)}</span>
+      <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-[12px] text-muted">
+        <StatusChip>{cancelLabel(candidate)}</StatusChip>
         {stayTimeLabel(candidate) ? (
-          <span>{stayTimeLabel(candidate)}</span>
+          <StatusChip>{stayTimeLabel(candidate)}</StatusChip>
         ) : null}
         {/* 남이 이 숙소를 두고 무슨 말을 했는지가 카드에서 바로 보여야 눌러 볼 마음이 든다 */}
         <span className="ml-auto flex items-center gap-1">
@@ -217,7 +230,7 @@ export function CandidateHero({
         <PlatformBadge platform={candidate.platform} />
       </div>
       <h2 className="mt-1.5 text-[19px] font-bold">{candidate.stayName}</h2>
-      <p className="mt-0.5 text-[13px] text-muted">{candidate.roomName}</p>
+      <p className="mt-0.5 text-[13px] text-muted-strong">{candidate.roomName}</p>
       {place ? <p className="text-[13px] text-muted">{place}</p> : null}
       <p className="mt-3 text-[11px] text-muted">{nights}박 총액</p>
       {STATE_NOTICE[candidateState(candidate)] ? (

@@ -303,8 +303,8 @@ export default function BoardPage({
 
   return (
     <Screen>
+      {/* 방 이름은 본문 제목으로 내린다. 피그마도 상단 바가 아니라 title-block 에 크게 둔다 */}
       <AppBar
-        title={board.name}
         backHref="/"
         right={
           <span className="flex">
@@ -338,7 +338,8 @@ export default function BoardPage({
             같은 굵기의 회색 두 줄이 겹치면 일정도 이름도 눈에 안 들어오고, 인원이 늘면 이름은 잘린다.
           */}
           <div className="min-w-0">
-            <p className="text-[13px] text-muted">
+            <h1 className="truncate text-[22px] font-bold">{board.name}</h1>
+            <p className="mt-1 text-[13px] text-muted-strong">
               {formatRange(board.startDate, board.endDate)} · 골룸원{" "}
               {board.headcount}명
             </p>

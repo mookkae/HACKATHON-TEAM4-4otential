@@ -6,18 +6,16 @@
  * 이 파일에 남는 값은 기기를 옮기면 사라진다. 데모에서는 보이지만 다른 참여자에게는 보이지 않는다.
  */
 
-import type { BoardEvent, Comment } from "./types";
+import type { BoardEvent } from "./types";
 
 const KEY = "golroom:local:v1";
 
 type LocalState = {
-  /** 후보 id 별 댓글 */
-  comments: Record<string, Comment[]>;
   /** 골룸방 코드별 알림 */
   events: Record<string, BoardEvent[]>;
 };
 
-const EMPTY: LocalState = { comments: {}, events: {} };
+const EMPTY: LocalState = { events: {} };
 
 let cache: LocalState = EMPTY;
 let cacheRaw: string | null = null;
@@ -56,57 +54,6 @@ export function subscribeLocal(listener: () => void) {
 
 export function localEmptyState(): LocalState {
   return EMPTY;
-}
-
-/* ── 댓글 ───────────────────────────────────────────── */
-
-export function commentsOf(candidateId: string): Comment[] {
-  return readLocal().comments[candidateId] ?? [];
-}
-
-function putComments(candidateId: string, next: Comment[]) {
-  const state = readLocal();
-  write({
-    ...state,
-    comments: { ...state.comments, [candidateId]: next },
-  });
-}
-
-export function addComment(
-  candidateId: string,
-  author: { id: number; nickname: string },
-  text: string,
-) {
-  putComments(candidateId, [
-    ...commentsOf(candidateId),
-    {
-      id: crypto.randomUUID(),
-      authorId: author.id,
-      authorName: author.nickname,
-      text,
-      createdAt: Date.now(),
-    },
-  ]);
-}
-
-export function updateComment(
-  candidateId: string,
-  commentId: string,
-  text: string,
-) {
-  putComments(
-    candidateId,
-    commentsOf(candidateId).map((comment) =>
-      comment.id === commentId ? { ...comment, text } : comment,
-    ),
-  );
-}
-
-export function removeComment(candidateId: string, commentId: string) {
-  putComments(
-    candidateId,
-    commentsOf(candidateId).filter((comment) => comment.id !== commentId),
-  );
 }
 
 /* ── 알림 ───────────────────────────────────────────── */

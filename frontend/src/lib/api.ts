@@ -10,6 +10,7 @@ import type {
   PaymentMethod,
   Platform,
   ServerCandidate,
+  ServerComment,
 } from "./types";
 
 /** 서버가 RFC 9457 ProblemDetail 로 내려주는 실패를 그대로 담는다 */
@@ -226,4 +227,44 @@ export function removeCandidate(code: string, id: number): Promise<void> {
   return request<void>(`/boards/${code}/candidates/${id}`, {
     method: "DELETE",
   });
+}
+
+/* ── 후보별 댓글 ────────────────────────────────────── */
+
+/*
+ * 수정과 삭제는 방 없이 댓글만으로 식별된다. 만들어진 뒤에는 어느 방의 것인지 서버가 안다.
+ * mine 은 서버가 판정해 준다 — 화면이 작성자 id 를 요청자와 비교하지 않는다.
+ */
+export function fetchComments(
+  code: string,
+  candidateId: number,
+): Promise<ServerComment[]> {
+  return request<ServerComment[]>(
+    `/boards/${code}/candidates/${candidateId}/comments`,
+  );
+}
+
+export function createComment(
+  code: string,
+  candidateId: number,
+  content: string,
+): Promise<ServerComment> {
+  return request<ServerComment>(
+    `/boards/${code}/candidates/${candidateId}/comments`,
+    { method: "POST", body: { content } },
+  );
+}
+
+export function editComment(
+  commentId: number,
+  content: string,
+): Promise<ServerComment> {
+  return request<ServerComment>(`/comments/${commentId}`, {
+    method: "PATCH",
+    body: { content },
+  });
+}
+
+export function deleteComment(commentId: number): Promise<void> {
+  return request<void>(`/comments/${commentId}`, { method: "DELETE" });
 }

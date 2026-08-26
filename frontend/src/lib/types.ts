@@ -145,15 +145,16 @@ export type Preview = {
 };
 
 /*
- * 후보별 댓글. 서버에 경로가 있지만 후보 도메인과 아직 이어지지 않아(#39) 이 브라우저에만 남긴다.
- * 연동은 #20 이 담당한다.
+ * 후보별 댓글.
+ * 내 것인지는 서버가 mine 으로 알려준다. 화면이 작성자 id 를 요청자와 비교하지 않는다 —
+ * 같은 사람이 방마다 다른 닉네임을 쓰므로 이름으로도 가릴 수 없다.
  */
-export type Comment = {
-  id: string;
-  authorId: number;
-  authorName: string;
-  text: string;
-  createdAt: number;
+export type ServerComment = {
+  id: number;
+  nickname: string;
+  content: string;
+  createdAt: string;
+  mine: boolean;
 };
 
 /** 알림 센터에 쌓이는 사건. 서버에 경로가 없어 이 브라우저에만 남는다 */

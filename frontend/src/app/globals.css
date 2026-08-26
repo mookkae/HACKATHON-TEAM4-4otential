@@ -19,6 +19,8 @@
   --background: #ffffff;
   --foreground: #17171a;
   --muted: #8a8a92;
+  /* 본문 옆의 보조 문구용. muted 는 목록에서 읽히지 않을 만큼 옅다 */
+  --muted-strong: #5f5f68;
   --line: #e8e8ec;
   --surface: #f7f7f9;
   /* 주요 동작의 색. 브랜드 보라와 같은 값이라 한쪽만 고쳐도 어긋나지 않게 참조로 둔다 */
@@ -32,6 +34,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-muted-strong: var(--muted-strong);
   --color-line: var(--line);
   --color-surface: var(--surface);
   --color-accent: var(--accent);

@@ -21,15 +21,7 @@ import {
   STATE_NOTICE,
   stayTimeLabel,
 } from "@/lib/format";
-import {
-  addComment,
-  removeCandidate,
-  removeComment,
-  updateComment,
-  useBoard,
-  useComments,
-  useMe,
-} from "@/lib/store";
+import { removeCandidate, useBoard, useComments, useMe } from "@/lib/store";
 import { PLATFORM_LABEL, type Candidate } from "@/lib/types";
 
 /*
@@ -95,16 +87,24 @@ export default function CandidateDetailPage({
   const { me } = useMe();
   const { board, candidates, loading, reload } = useBoard(code);
   const candidate = candidates.find((item) => item.id === id);
-  const comments = useComments(id);
+  const {
+    comments,
+    loading: commentsLoading,
+    error: commentError,
+    add: addComment,
+    edit: editComment,
+    remove: removeComment,
+  } = useComments(code, Number(id));
 
   const [draft, setDraft] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /* 되돌릴 수 없는 삭제 두 가지. 무엇을 지우려는지 담아 두고 확인을 받는다 */
   const [confirming, setConfirming] = useState<
-    { kind: "candidate" } | { kind: "comment"; commentId: string } | null
+    { kind: "candidate" } | { kind: "comment"; commentId: number } | null
   >(null);
 
   if (loading) {
@@ -164,8 +164,9 @@ export default function CandidateDetailPage({
   const confirmRemoval = () => {
     if (confirming === null) return;
     if (confirming.kind === "comment") {
-      removeComment(id, confirming.commentId);
+      const { commentId } = confirming;
       setConfirming(null);
+      void removeComment(commentId);
       return;
     }
     /* 후보 삭제는 화면을 목록으로 넘기므로 시트를 닫지 않고 그대로 둔다 */
@@ -245,23 +246,33 @@ export default function CandidateDetailPage({
         {/* 숙소별 논의는 여기에 묶인다. 방 전체 대화와 섞이지 않는다 */}
         <section className="pt-6">
           <h2 className="text-[15px] font-bold">댓글 {comments.length}</h2>
-          <p className="mt-1 text-[12px] text-muted">
-            아직 이 기기에만 저장돼요
-          </p>
+
+          {commentError ? (
+            <div className="pt-2">
+              <Notice tone="danger">{commentError}</Notice>
+            </div>
+          ) : null}
+
           <ul className="mt-3 space-y-4">
             {comments.map((comment) => (
               <li key={comment.id}>
                 <div className="flex items-start justify-between gap-2">
-                  <p className="text-[13px] font-semibold">
-                    {comment.authorName}
+                  <p className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate text-[13px] font-semibold">
+                      {comment.nickname}
+                    </span>
+                    <span className="shrink-0 text-[12px] text-muted">
+                      {formatSince(comment.createdAt)}
+                    </span>
                   </p>
-                  {comment.authorId === me?.id ? (
+                  {/* 내 것인지는 서버가 판정해 준다. 방마다 닉네임이 달라 이름으로는 가릴 수 없다 */}
+                  {comment.mine ? (
                     <span className="flex shrink-0 gap-2 text-[12px] text-muted">
                       <button
                         type="button"
                         onClick={() => {
                           setEditing(comment.id);
-                          setEditText(comment.text);
+                          setEditText(comment.content);
                         }}
                         className="active:opacity-60"
                       >
@@ -286,11 +297,10 @@ export default function CandidateDetailPage({
                   <div className="mt-2 space-y-2">
                     <TextInput value={editText} onChange={setEditText} />
                     <Button
-                      onClick={() => {
-                        if (editText.trim()) {
-                          updateComment(id, comment.id, editText.trim());
-                        }
+                      onClick={async () => {
+                        const next = editText.trim();
                         setEditing(null);
+                        if (next) await editComment(comment.id, next);
                       }}
                     >
                       저장
@@ -298,18 +308,22 @@ export default function CandidateDetailPage({
                   </div>
                 ) : (
                   <p className="mt-1 text-[14px] leading-relaxed">
-                    {comment.text}
+                    {comment.content}
                   </p>
                 )}
               </li>
             ))}
-            {comments.length === 0 ? (
+            {comments.length === 0 && !commentsLoading ? (
               <li className="text-[13px] text-muted">
                 이 숙소에 대한 의견을 남겨보세요
               </li>
             ) : null}
           </ul>
 
+          {/*
+            하단 고정 자리는 "예약 페이지로 이동" 이 쓰고 있어 입력칸을 목록 끝에 둔다.
+            상세는 스크롤 화면이고 댓글이 마지막 문단이라 읽는 흐름과도 맞는다.
+          */}
           <div className="flex gap-2 pt-4">
             <span className="min-w-0 flex-1">
               <TextInput
@@ -320,15 +334,18 @@ export default function CandidateDetailPage({
             </span>
             <button
               type="button"
-              disabled={draft.trim().length === 0 || !me}
-              onClick={() => {
-                if (!me) return;
-                addComment(id, me, draft.trim());
+              disabled={draft.trim().length === 0 || !me || sending}
+              onClick={async () => {
+                const text = draft.trim();
+                if (!text) return;
+                setSending(true);
                 setDraft("");
+                await addComment(text);
+                setSending(false);
               }}
               className="min-h-12 shrink-0 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white disabled:bg-line disabled:text-muted"
             >
-              등록
+              {sending ? "등록 중…" : "등록"}
             </button>
           </div>
         </section>

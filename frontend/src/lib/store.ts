@@ -16,11 +16,11 @@ import type {
   BoardEvent,
   BoardSummary,
   Candidate,
-  Comment,
   Me,
   PaymentMethod,
   Preview,
   ServerCandidate,
+  ServerComment,
 } from "./types";
 
 /* ── 나 ─────────────────────────────────────────────── */
@@ -434,31 +434,76 @@ export async function removeCandidate(code: string, candidate: Candidate) {
 
 /* ── 댓글 ───────────────────────────────────────────── */
 
+export type CommentsView = {
+  comments: ServerComment[];
+  loading: boolean;
+  /** 남기지 못한 이유. 지워진 후보에는 댓글을 달 수 없다 */
+  error: string | null;
+  add: (content: string) => Promise<void>;
+  edit: (commentId: number, content: string) => Promise<void>;
+  remove: (commentId: number) => Promise<void>;
+};
+
 /*
- * 서버에 댓글 API 가 있지만 후보 도메인과 아직 이어지지 않았다(#39).
- * 이어지기 전까지는 이 브라우저에만 쌓이고, 다른 참여자에게는 보이지 않는다.
+ * 댓글은 목록을 통째로 다시 읽어 맞춘다.
+ * 응답 하나를 배열에 끼워 넣는 편이 빠르지만, 그 사이 남이 남긴 댓글이 보이지 않는다.
+ * 같이 이야기하는 자리라 내가 쓴 것보다 남이 쓴 것이 늦게 보이는 쪽이 더 나쁘다.
  */
-export function useComments(candidateId: string): Comment[] {
-  const state = useSyncExternalStore(
-    local.subscribeLocal,
-    local.readLocal,
-    local.localEmptyState,
-  );
-  return state.comments[candidateId] ?? [];
-}
+export function useComments(code: string, candidateId: number): CommentsView {
+  const [data, setData] = useState<{
+    key: string;
+    comments: ServerComment[];
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-export function addComment(candidateId: string, me: Me, text: string) {
-  local.addComment(candidateId, me, text);
-}
+  const key = `${code}|${candidateId}`;
 
-export function updateComment(
-  candidateId: string,
-  commentId: string,
-  text: string,
-) {
-  local.updateComment(candidateId, commentId, text);
-}
+  const load = useCallback(async () => {
+    try {
+      setData({ key, comments: await api.fetchComments(code, candidateId) });
+    } catch {
+      setData({ key, comments: [] });
+    }
+  }, [code, candidateId, key]);
 
-export function removeComment(candidateId: string, commentId: string) {
-  local.removeComment(candidateId, commentId);
+  useEffect(() => {
+    let alive = true;
+    api
+      .fetchComments(code, candidateId)
+      .then((comments) => {
+        if (alive) setData({ key, comments });
+      })
+      .catch(() => {
+        if (alive) setData({ key, comments: [] });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [code, candidateId, key]);
+
+  /* 어느 후보의 것인지 함께 담아, 다른 후보로 옮긴 직후 남의 댓글이 잠깐 보이지 않게 한다 */
+  const fresh = data !== null && data.key === key;
+
+  const run = async (action: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await action();
+      await load();
+    } catch (actionError) {
+      setError(
+        actionError instanceof ApiError
+          ? actionError.message
+          : "댓글을 남기지 못했어요",
+      );
+    }
+  };
+
+  return {
+    comments: fresh ? data.comments : [],
+    loading: !fresh,
+    error,
+    add: (content) => run(() => api.createComment(code, candidateId, content)),
+    edit: (commentId, content) => run(() => api.editComment(commentId, content)),
+    remove: (commentId) => run(() => api.deleteComment(commentId)),
+  };
 }
