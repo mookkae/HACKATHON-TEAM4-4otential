@@ -37,6 +37,7 @@ import {
   useCandidateList,
   useMe,
   type CandidateQuery,
+  useNotifications,
   useUnreadCount,
 } from "@/lib/store";
 import {
@@ -44,7 +45,7 @@ import {
   PAYMENT_LABEL,
   PLATFORM_LABEL,
   type Board,
-  type BoardEvent,
+  type Notification,
   type PaymentMethod,
   type Preview,
 } from "@/lib/types";
@@ -77,26 +78,41 @@ function hourLabel(time: string): string {
   return `${hour > 12 ? hour - 12 : hour}시`;
 }
 
-function describeNotification(event: BoardEvent): string {
-  switch (event.kind) {
-    case "CANDIDATE_ADDED": return `${event.actorName}님이 ${event.target} 숙소를 추가했어요`;
-    case "COMMENT_ADDED": return `${event.actorName}님이 ${event.target}에 댓글을 남겼어요`;
-    case "MEMBER_JOINED": return `${event.actorName}님이 골룸방에 참여했어요`;
+function describeNotification(notification: Notification): string {
+  switch (notification.type) {
+    case "MEMBER_JOINED": return `${notification.actorName}님이 골룸방에 참여했어요`;
+    case "CANDIDATE_ADDED": return `${notification.actorName}님이 숙소를 추가했어요`;
+    case "VOTE_STARTED": return `${notification.actorName}님이 투표를 시작했어요`;
+    case "VOTE_ENDED": return "투표가 끝났어요";
   }
 }
 
-function NotificationsPopup({ open, onClose, events }: { open: boolean; onClose: () => void; events: BoardEvent[] }) {
+function NotificationsPopup({
+  open,
+  onClose,
+  notifications,
+  loading,
+  onRead,
+}: {
+  open: boolean;
+  onClose: () => void;
+  notifications: Notification[];
+  loading: boolean;
+  onRead: (id: number) => void;
+}) {
   const now = useClientValue(() => Date.now(), 0);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 px-5" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label="알림" onClick={(event) => event.stopPropagation()} className="max-h-[70vh] w-full max-w-[345px] overflow-y-auto rounded-[20px] border border-brand-field bg-background px-[17px] py-6 shadow-lg">
         <h2 className="px-3 text-[20px] font-semibold leading-loose">알림</h2>
-        {events.length === 0 ? <p className="px-3 py-16 text-center text-[15px] text-muted">아직 새로운 알림이 없어요</p> : (
-          <ul>{events.map((event) => (
-            <li key={event.id} className="border-b border-line px-[14px] py-[10px]">
-              <p className="text-[15px] leading-loose">{describeNotification(event)}</p>
-              <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : new Intl.RelativeTimeFormat("ko", { numeric: "auto" }).format(-Math.max(0, Math.floor((now - event.createdAt) / 60000)), "minute")}</p>
+        {loading ? <p className="px-3 py-16 text-center text-[15px] text-muted">알림을 불러오는 중이에요</p> : notifications.length === 0 ? <p className="px-3 py-16 text-center text-[15px] text-muted">아직 새로운 알림이 없어요</p> : (
+          <ul>{notifications.map((notification) => (
+            <li key={notification.id} className="border-b border-line">
+              <button type="button" onClick={() => onRead(notification.id)} disabled={notification.read} className="w-full px-[14px] py-[10px] text-left disabled:cursor-default">
+                <p className="text-[15px] leading-loose">{describeNotification(notification)}</p>
+                <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : new Intl.RelativeTimeFormat("ko", { numeric: "auto" }).format(-Math.max(0, Math.floor((now - new Date(notification.createdAt).getTime()) / 60000)), "minute")}</p>
+              </button>
             </li>
           ))}</ul>
         )}
@@ -425,12 +441,12 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
   /* 목록은 useCandidateList 가 끊어 받으므로 여기서는 방 정보만 받는다 */
   const {
     board,
-    events,
     loading,
     error,
     joined,
     reload: reloadBoard,
   } = useBoard(code, { withCandidates: false });
+  const notificationList = useNotifications();
 
   const [query, setQuery] = useCandidateQuery();
   const list = useCandidateList(code, query, board !== null);
@@ -846,7 +862,9 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
       <NotificationsPopup
         open={notificationsOpen}
         onClose={() => setNotificationsOpen(false)}
-        events={events}
+        notifications={notificationList.notifications}
+        loading={notificationList.loading}
+        onRead={(id) => void notificationList.markRead(id)}
       />
       <PaymentPopup
         open={paymentOpen}
