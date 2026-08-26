@@ -8,12 +8,28 @@
 
 ## Tech Stack
 
-| 구분 | 기술 |
-| --- | --- |
-| 프론트엔드 | Next.js 16 · React 19 · TypeScript · Tailwind CSS 4 · Vercel |
-| 백엔드 | Java 21 · Spring Boot 4 · Spring Data JPA |
-| 데이터베이스 | MySQL 8.4 |
-| 인프라 · CI/CD | AWS EC2 · GitHub Actions |
+**프론트엔드**
+
+![Next.js 16](https://img.shields.io/badge/Next.js%2016-000000?style=for-the-badge&logo=nextdotjs&logoColor=white)
+![React 19](https://img.shields.io/badge/React%2019-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Tailwind CSS 4](https://img.shields.io/badge/Tailwind%20CSS%204-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)
+
+**백엔드**
+
+![Java 21](https://img.shields.io/badge/Java%2021-437291?style=for-the-badge&logo=openjdk&logoColor=white)
+![Spring Boot 4](https://img.shields.io/badge/Spring%20Boot%204-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
+![Spring Data JPA](https://img.shields.io/badge/Spring%20Data%20JPA-6DB33F?style=for-the-badge&logo=spring&logoColor=white)
+
+**데이터베이스**
+
+![MySQL 8.4](https://img.shields.io/badge/MySQL%208.4-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
+
+**인프라 · CI/CD**
+
+![Amazon EC2](https://img.shields.io/badge/Amazon%20EC2-FF9900?style=for-the-badge&logo=amazonec2&logoColor=white)
+![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white)
 
 ## 서비스 아키텍처
 
@@ -42,17 +58,10 @@
 
 ## 개발자 조 구성원 정보
 
-### 기획
+<!-- 사진은 docs/members/ 에 아래 파일명으로 넣으면 그대로 뜬다 -->
 
-| 이름 | 역할 |
-| --- | --- |
-| 김서현 | 기획 |
-| 최화진 | 기획 |
-
-### 백엔드
-
-| 이름 | GitHub | 역할 |
-| --- | --- | --- |
-| 노승억 | [@Rhoo-se](https://github.com/Rhoo-se) | 백엔드 |
-| 이은기 | [@eunki01](https://github.com/eunki01) | 백엔드 |
-| 정동현 | [@mookkae](https://github.com/mookkae) | 백엔드 |
+| <img src="docs/members/kim-seohyun.png" width="120" alt="김서현"/> | <img src="docs/members/choi-hwajin.png" width="120" alt="최화진"/> | <img src="docs/members/noh-seungeok.png" width="120" alt="노승억"/> | <img src="docs/members/lee-eunki.png" width="120" alt="이은기"/> | <img src="docs/members/jeong-donghyeon.png" width="120" alt="정동현"/> |
+| :---: | :---: | :---: | :---: | :---: |
+| **김서현** | **최화진** | **노승억** | **이은기** | **정동현** |
+| 기획 | 기획 | 백엔드 | 백엔드 | 백엔드 |
+| | | [@Rhoo-se](https://github.com/Rhoo-se) | [@eunki01](https://github.com/eunki01) | [@mookkae](https://github.com/mookkae) |
