@@ -98,15 +98,22 @@ function NotificationsPopup({
   onClose,
   notifications,
   loading,
-  onRead,
+  onReadAll,
 }: {
   open: boolean;
   onClose: () => void;
   notifications: Notification[];
   loading: boolean;
-  onRead: (id: number) => void;
+  onReadAll: () => void;
 }) {
   const now = useClientValue(() => Date.now(), 0);
+  const hasUnread = notifications.some((notification) => !notification.read);
+
+  /* 모달은 알림을 따로 누르는 화면이 아니라 목록을 확인하는 화면이다. */
+  useEffect(() => {
+    if (open && !loading && hasUnread) onReadAll();
+  }, [open, loading, hasUnread, onReadAll]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 px-5" onClick={onClose}>
@@ -115,10 +122,10 @@ function NotificationsPopup({
         {loading ? <p className="px-3 py-16 text-center text-[15px] text-muted">알림을 불러오는 중이에요</p> : notifications.length === 0 ? <p className="px-3 py-16 text-center text-[15px] text-muted">아직 새로운 알림이 없어요</p> : (
           <ul>{notifications.map((notification) => (
             <li key={notification.id} className="border-b border-line">
-              <button type="button" onClick={() => onRead(notification.id)} disabled={notification.read} className="w-full px-[14px] py-[10px] text-left disabled:cursor-default">
+              <div className="w-full px-[14px] py-[10px] text-left">
                 <p className="text-[15px] leading-loose">{describeNotification(notification)}</p>
                 <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : notificationTimeLabel(notification.createdAt, now)}</p>
-              </button>
+              </div>
             </li>
           ))}</ul>
         )}
@@ -869,7 +876,7 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
         onClose={() => setNotificationsOpen(false)}
         notifications={notificationList.notifications}
         loading={notificationList.loading}
-        onRead={(id) => void notificationList.markRead(id)}
+        onReadAll={() => void notificationList.markAllRead()}
       />
       <PaymentPopup
         open={paymentOpen}
