@@ -26,6 +26,11 @@ export default function PaymentPage({
   const { code } = use(params);
   /* 방을 막 만든 골룸장은 결제수단을 고른 뒤 초대 화면으로 이어진다 */
   const { next } = use(searchParams);
+  /*
+   * 같은 화면이 두 곳에서 열린다. 개설 흐름에서는 다음 단계로 넘어가는 자리이고,
+   * 방에서 들어오면 이미 정해진 값을 고치는 자리다. 문구와 보조 동작이 그에 따라 갈린다.
+   */
+  const editing = next !== "invite";
   const router = useRouter();
   const { board, loading } = useBoard(code);
   const [selected, setSelected] = useState<PaymentMethod[] | null>(null);
@@ -63,7 +68,7 @@ export default function PaymentPage({
   return (
     <Screen>
       {/* 방을 막 만든 흐름에서는 헤더가 없다. 뒤로 갈 곳이 아직 없는 자리이기도 하다 */}
-      <AppBar back={next !== "invite"} />
+      <AppBar back={editing} />
       <Body>
         <div className="pt-4">
           <h1 className="text-[22px] font-medium leading-[2]">결제 수단 선택</h1>
@@ -110,20 +115,23 @@ export default function PaymentPage({
           disabled={pending || loading}
           onClick={() => void done(current)}
         >
-          {pending ? "저장하는 중…" : "다음"}
+          {pending ? "저장하는 중…" : editing ? "반영하기" : "다음"}
         </Button>
         {/*
-          버튼이 아니라 밑줄 글자다. 넘기는 것은 고르는 것과 나란히 놓을 선택이 아니라
-          지금은 안 고르겠다는 뜻이라, 무게를 눈에 보이게 낮춰 둔다.
+          버튼이 아니라 밑줄 글자다. 고르는 것과 나란히 놓을 선택이 아니라 무게를 낮춰 둔다.
+
+          개설 흐름의 "건너뛰기" 는 빈 값으로 저장하는 것이다 — 지금은 안 고르겠다는 뜻이다.
+          고치러 들어온 사람에게 같은 버튼을 두면 이미 정해 둔 결제수단이 지워진다.
+          그 자리에서 필요한 것은 고른 것을 버리고 돌아가는 길이다.
         */}
         <div className="flex justify-center pb-1">
           <button
             type="button"
             disabled={pending || loading}
-            onClick={() => void done([])}
+            onClick={() => (editing ? router.back() : void done([]))}
             className="min-h-11 border-b border-line px-1 text-[16px] text-muted active:opacity-60 disabled:opacity-40"
           >
-            건너뛰기
+            {editing ? "취소" : "건너뛰기"}
           </button>
         </div>
       </Dock>

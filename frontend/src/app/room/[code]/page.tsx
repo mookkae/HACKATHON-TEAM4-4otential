@@ -236,17 +236,6 @@ export default function BoardPage({
    */
   const clipboard = useClipboardLink(stage.kind === "closed");
 
-  /* 권한을 막아 두었거나 지원하지 않는 브라우저면 실패한다. 그때는 직접 붙여넣게 안내한다 */
-  const paste = async () => {
-    const link = await clipboard.read();
-    if (link === null) {
-      setPasteFailed(true);
-      return;
-    }
-    setUrl(link);
-    setPasteFailed(false);
-  };
-
   /*
    * 배너를 누르면 그 자리에서 클립보드를 읽어 시트를 채운 채로 연다.
    * iOS 는 이 탭이 있어야만 읽을 수 있어서, 권한이 있든 없든 같은 동작으로 맞춘다.
@@ -672,30 +661,18 @@ export default function BoardPage({
         <p className="pb-3 text-[13px] text-muted">
           야놀자 · 여기어때 · 에어비앤비
         </p>
-        <div className="flex gap-2">
-          <span className="min-w-0 flex-1">
-            <TextInput
-              value={url}
-              onChange={setUrl}
-              placeholder="https://"
-              inputMode="url"
-              autoComplete="url"
-              autoFocus
-            />
-          </span>
-          {/*
-            숙소는 보통 야놀자·에어비앤비 앱에서 고르고 링크를 복사해 온다.
-            그 뒤 우리 앱으로 돌아와 다시 붙여넣는 왕복이 남는데, 이 버튼이 그 왕복을 한 번으로 줄인다.
-            클립보드 읽기는 사용자가 누른 순간에만 허용되므로 자동으로 채울 수는 없다.
-          */}
-          <button
-            type="button"
-            onClick={() => void paste()}
-            className="min-h-12 shrink-0 rounded-xl border border-line px-4 text-[14px] font-semibold active:bg-surface"
-          >
-            붙여넣기
-          </button>
-        </div>
+        {/*
+          입력칸이 폭을 다 쓴다. 옆에 붙여넣기 버튼을 두었었는데 쓰이지 않아 없앴다.
+          링크는 목록 위의 배너나 공유 시트로 들어오거나, 입력칸을 길게 눌러 붙여넣는다.
+        */}
+        <TextInput
+          value={url}
+          onChange={setUrl}
+          placeholder="https://"
+          inputMode="url"
+          autoComplete="url"
+          autoFocus
+        />
         {pasteFailed ? (
           <p className="pt-2 text-[12px] text-muted">
             클립보드를 읽지 못했어요. 입력칸을 길게 눌러 붙여넣어 주세요.
