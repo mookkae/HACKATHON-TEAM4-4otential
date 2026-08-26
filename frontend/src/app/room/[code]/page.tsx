@@ -87,6 +87,12 @@ function describeNotification(notification: Notification): string {
   }
 }
 
+function notificationTimeLabel(createdAt: string, now: number): string {
+  const minutes = Math.floor((now - new Date(createdAt).getTime()) / 60000);
+  if (minutes < 1) return "방금";
+  return new Intl.RelativeTimeFormat("ko", { numeric: "auto" }).format(-minutes, "minute");
+}
+
 function NotificationsPopup({
   open,
   onClose,
@@ -111,7 +117,7 @@ function NotificationsPopup({
             <li key={notification.id} className="border-b border-line">
               <button type="button" onClick={() => onRead(notification.id)} disabled={notification.read} className="w-full px-[14px] py-[10px] text-left disabled:cursor-default">
                 <p className="text-[15px] leading-loose">{describeNotification(notification)}</p>
-                <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : new Intl.RelativeTimeFormat("ko", { numeric: "auto" }).format(-Math.max(0, Math.floor((now - new Date(notification.createdAt).getTime()) / 60000)), "minute")}</p>
+                <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : notificationTimeLabel(notification.createdAt, now)}</p>
               </button>
             </li>
           ))}</ul>
