@@ -4,16 +4,6 @@
 
 ## 서비스 설명
 
-숙소 링크는 쌓이는데 결정은 더 어려워집니다.
-
-- 채팅방에 흩어져 있는 숙소 링크들
-- 플랫폼마다 다른 정보 형식으로 한눈에 비교가 어려움
-- 변하는 예약 현황 · 가격을 확인하려 일일이 사이트에 재방문해야 함
-
-골룸은 링크만 붙여넣으면 야놀자 · 여기어때 · 에어비앤비의 숙소를 같은 형식의 카드로 모아 두고,
-방의 여행 일정과 인원을 기준으로 가격을 매겨 비교하게 합니다. 골룸방 생성 → 골룸원 초대 →
-숙소 정보 불러오기 → 숙소 정보 갱신하기 → 의견 공유 · 투표 순서로 결정까지 이어집니다.
-
 ![골룸 서비스 소개](docs/golroom-service.png)
 
 ## Tech Stack
@@ -60,7 +50,7 @@
 
 ## 개발자 조 구성원 정보
 
-<!-- 사진은 docs/members/ 에 아래 파일명으로 넣으면 그대로 뜬다 -->
+<!-- 사진은 docs/members/ 에 있다. 파일명은 이름을 로마자로 옮긴 것이다 -->
 
 | <img src="docs/members/kim-seohyun.png" width="120" alt="김서현"/> | <img src="docs/members/choi-hwajin.png" width="120" alt="최화진"/> | <img src="docs/members/noh-seungeok.png" width="120" alt="노승억"/> | <img src="docs/members/lee-eunki.png" width="120" alt="이은기"/> | <img src="docs/members/jeong-donghyeon.png" width="120" alt="정동현"/> |
 | :---: | :---: | :---: | :---: | :---: |
