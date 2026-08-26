@@ -6,6 +6,7 @@ import com.softeer.golroom.candidate.application.dto.CandidateInfo;
 import com.softeer.golroom.candidate.application.dto.CandidateListQuery;
 import com.softeer.golroom.candidate.application.dto.LinkRegisterCommand;
 import com.softeer.golroom.candidate.application.dto.PreviewInfo;
+import com.softeer.golroom.candidate.application.dto.RefreshResult;
 import com.softeer.golroom.candidate.domain.*;
 import com.softeer.golroom.candidate.domain.event.CandidateAdded;
 import com.softeer.golroom.candidate.exception.CandidateErrorCode;
@@ -20,7 +21,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -29,6 +34,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class RoomCandidateService {
+
+    // 후보 한 장마다 숙소 사이트를 읽는다. 사이트가 느리면 요청당 10초까지 걸려서
+    // 전체 상한을 두지 않으면 버튼 한 번이 몇 분을 잡아먹는다
+    private static final Duration REFRESH_BUDGET = Duration.ofSeconds(15);
 
     private final RoomCandidateRepository candidateRepository;
     private final BoardService boardService;
@@ -61,7 +70,7 @@ public class RoomCandidateService {
         List<RoomCandidate> saved = command.roomIds().stream()
                 .distinct()
                 .map(stay::roomOf)
-                .map(room -> save(board, link, stay, room, linkUrl, userId))
+                .map(room -> save(board, link, stay, room, linkUrl, userId, query))
                 .toList();
 
         // 되살리기도 방 사람들 입장에서는 카드가 새로 나타나는 일이라 같은 이벤트를 낸다
@@ -91,6 +100,56 @@ public class RoomCandidateService {
     }
 
     @Transactional
+    public RefreshResult refreshStale(String code, Long userId) {
+        BoardInfo board = boardService.findOngoingAsHost(code, userId);
+        StayQuery query = stayQuery(board);
+
+        List<RoomCandidate> stale = candidateRepository.findAllByBoardCodeAndDeletedFalse(code)
+                .stream()
+                .filter(candidate -> candidate.isStaleFor(query))
+                .toList();
+
+        Instant deadline = Instant.now().plus(REFRESH_BUDGET);
+        int refreshed = 0;
+        for (List<RoomCandidate> sameStay : groupByStay(stale).values()) {
+            if (Instant.now().isAfter(deadline)) {
+                break;
+            }
+            refreshed += refreshSameStay(sameStay, query);
+        }
+        return new RefreshResult(refreshed, stale.size() - refreshed);
+    }
+
+    // 같은 숙소의 다른 방이 여러 장이면 사이트는 한 번만 읽으면 된다
+    private Map<String, List<RoomCandidate>> groupByStay(List<RoomCandidate> candidates) {
+        Map<String, List<RoomCandidate>> grouped = new LinkedHashMap<>();
+        for (RoomCandidate candidate : candidates) {
+            String key = candidate.getPlatform() + ":" + candidate.getExternalStayId();
+            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
+        }
+        return grouped;
+    }
+
+    // 읽지 못한 숙소는 값도 기준도 건드리지 않는다. 다음에 다시 대상이 되어야 한다.
+    // 여기서 매진이나 삭제로 바꾸면 일시적인 장애를 영구적인 사실로 굳히는 셈이다
+    private int refreshSameStay(List<RoomCandidate> candidates, StayQuery query) {
+        RoomCandidate first = candidates.getFirst();
+        AccommodationLink link = new AccommodationLink(first.getPlatform(), first.getExternalStayId());
+
+        try {
+            AccommodationReader reader = readers.of(link.platform());
+            ParsedStay stay = reader.read(link, query);
+            String linkUrl = reader.url(link, query).toString();
+
+            candidates.forEach(candidate -> candidate.refresh(
+                    stay, stay.roomOf(candidate.getExternalRoomId()), linkUrl, query));
+            return candidates.size();
+        } catch (BusinessException exception) {
+            return 0;
+        }
+    }
+
+    @Transactional
     public void remove(String code, Long userId, Long candidateId) {
         BoardInfo board = boardService.findOngoingAsMember(code, userId);
 
@@ -108,17 +167,17 @@ public class RoomCandidateService {
     // 중복이냐 되살리기냐는 RoomCandidate 가 판정한다.
     // URL 이 아니라 방 단위로 보므로 같은 숙소의 다른 방은 정상 등록된다
     private RoomCandidate save(BoardInfo board, AccommodationLink link, ParsedStay stay,
-                               ParsedRoom room, String linkUrl, Long userId) {
+                               ParsedRoom room, String linkUrl, Long userId, StayQuery query) {
         return candidateRepository.findByBoardCodeAndPlatformAndExternalRoomId(
                         board.code(), link.platform(), room.externalRoomId())
-                .map(existing -> restore(existing, board, stay, room, linkUrl, userId))
-                .orElseGet(() -> candidateRepository.save(
-                        RoomCandidate.fromLink(board.code(), link, stay, room, linkUrl, userId)));
+                .map(existing -> restore(existing, board, stay, room, linkUrl, userId, query))
+                .orElseGet(() -> candidateRepository.save(RoomCandidate.fromLink(
+                        board.code(), link, stay, room, linkUrl, userId, query)));
     }
 
     private RoomCandidate restore(RoomCandidate existing, BoardInfo board, ParsedStay stay,
-                                  ParsedRoom room, String linkUrl, Long userId) {
-        existing.restore(userId, board.ownerId(), stay, room, linkUrl);
+                                  ParsedRoom room, String linkUrl, Long userId, StayQuery query) {
+        existing.restore(userId, board.ownerId(), stay, room, linkUrl, query);
         return existing;
     }
 

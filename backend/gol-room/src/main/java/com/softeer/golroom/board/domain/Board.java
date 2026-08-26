@@ -5,16 +5,17 @@ import com.softeer.golroom.common.domain.BaseTimeEntity;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.domain.User;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Set;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 @Getter
 @Entity
@@ -83,6 +84,19 @@ public class Board extends BaseTimeEntity {
         if (period.hasEndedOn(today)) {
             throw new BusinessException(BoardErrorCode.BOARD_ENDED);
         }
+    }
+
+    // 오늘 기준 판정이라 today 를 받는다. 엔티티가 시계를 직접 읽으면 테스트가 시계에 묶인다
+    public void changeSettings(TravelPeriod period, int headcount, LocalDate today,
+                               int currentMemberCount) {
+        if (period.startsBefore(today)) {
+            throw new BusinessException(BoardErrorCode.PAST_START_DATE);
+        }
+        if (headcount < currentMemberCount) {
+            throw new BusinessException(BoardErrorCode.HEADCOUNT_BELOW_MEMBERS);
+        }
+        this.period = period;
+        this.headcount = headcount;
     }
 
     public void changePaymentMethods(Collection<PaymentMethod> methods) {

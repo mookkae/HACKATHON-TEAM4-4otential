@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.softeer.golroom.common.exception.BusinessException;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -16,6 +17,8 @@ class RoomCandidateTest {
     private static final Long OWNER_ID = 1L;
     private static final Long MEMBER_ID = 2L;
     private static final Long STRANGER_ID = 3L;
+    private static final StayQuery QUERY =
+            StayQuery.of(LocalDate.of(2026, 9, 6), LocalDate.of(2026, 9, 8), 4);
     private static final String LINK_URL =
             "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-09-06";
 
@@ -86,7 +89,7 @@ class RoomCandidateTest {
         RoomCandidate candidate = candidate(MEMBER_ID);
 
         // when & then
-        assertThatThrownBy(() -> candidate.restore(MEMBER_ID, OWNER_ID, stay(), room(), LINK_URL))
+        assertThatThrownBy(() -> candidate.restore(MEMBER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 등록된 숙소");
     }
@@ -101,7 +104,7 @@ class RoomCandidateTest {
         candidate.remove(MEMBER_ID, OWNER_ID);
 
         // when & then
-        assertThatThrownBy(() -> candidate.restore(STRANGER_ID, OWNER_ID, stay(), room(), LINK_URL))
+        assertThatThrownBy(() -> candidate.restore(STRANGER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("되살릴 수 있습니다");
     }
@@ -117,7 +120,7 @@ class RoomCandidateTest {
         ParsedRoom cheaper = room(180_000L);
 
         // when : 방장이 되살려도 등록자는 바뀌지 않는다
-        candidate.restore(OWNER_ID, OWNER_ID, stay(cheaper), cheaper, LINK_URL);
+        candidate.restore(OWNER_ID, OWNER_ID, stay(cheaper), cheaper, LINK_URL, QUERY);
 
         // then
         assertThat(candidate.isDeleted()).isFalse();
@@ -181,12 +184,27 @@ class RoomCandidateTest {
         assertThat(candidate.isDeleted()).isTrue();
     }
 
+    // 카드의 가격은 그 시점 방 설정으로 읽은 값이라, 방 설정이 바뀌면 더는 맞지 않는다
+    @DisplayName("등록할 때와 다른 조회 기준이면 예전 기준이다")
+    @Test
+    void detectsStaleAgainstChangedQuery() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then
+        assertThat(candidate.isStaleFor(QUERY)).isFalse();
+        assertThat(candidate.isStaleFor(StayQuery.of(
+                QUERY.checkIn(), QUERY.checkOut().plusDays(1), QUERY.guests()))).isTrue();
+        assertThat(candidate.isStaleFor(StayQuery.of(
+                QUERY.checkIn(), QUERY.checkOut(), QUERY.guests() + 2))).isTrue();
+    }
+
     private RoomCandidate candidate(Long registrantId) {
         ParsedRoom room = room();
 
         return RoomCandidate.fromLink(BOARD_CODE,
                 new AccommodationLink(Platform.YEOGI, "49688"), stay(room), room,
-                LINK_URL, registrantId);
+                LINK_URL, registrantId, QUERY);
     }
 
     private RoomCandidate soldOutCandidate(Long registrantId) {
@@ -194,7 +212,7 @@ class RoomCandidateTest {
 
         return RoomCandidate.fromLink(BOARD_CODE,
                 new AccommodationLink(Platform.YEOGI, "49688"), stay(room), room,
-                LINK_URL, registrantId);
+                LINK_URL, registrantId, QUERY);
     }
 
     private ParsedRoom room() {

@@ -4,6 +4,7 @@ import com.softeer.golroom.board.application.BoardService;
 import com.softeer.golroom.board.application.dto.BoardInfo;
 import com.softeer.golroom.board.presentation.request.BoardCreateRequest;
 import com.softeer.golroom.board.presentation.request.BoardJoinRequest;
+import com.softeer.golroom.board.presentation.request.BoardSettingsUpdateRequest;
 import com.softeer.golroom.board.presentation.request.PaymentMethodsUpdateRequest;
 import com.softeer.golroom.board.presentation.response.BoardResponse;
 import com.softeer.golroom.board.presentation.response.BoardSummaryResponse;
@@ -51,6 +52,16 @@ public class BoardController {
                                               @Valid @RequestBody BoardJoinRequest request) {
         return ResponseEntity.ok(
                 BoardResponse.from(boardService.join(code, identity.id(), request.nickname())));
+    }
+
+    // 날짜와 인원을 화면이 함께 보여주고 함께 저장하므로 전체 교체다
+    @PutMapping("/{code}/settings")
+    public ResponseEntity<BoardResponse> changeSettings(
+            @PathVariable String code,
+            @CurrentUser UserIdentity identity,
+            @Valid @RequestBody BoardSettingsUpdateRequest request) {
+        return ResponseEntity.ok(BoardResponse.from(
+                boardService.changeSettings(code, identity.id(), request.toCommand())));
     }
 
     // 부분 수정이 아니라 화면이 보여준 체크 상태 전체로 갈아끼우므로 PATCH 가 아니라 PUT 이다

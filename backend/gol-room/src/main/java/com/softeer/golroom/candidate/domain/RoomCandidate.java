@@ -111,6 +111,14 @@ public class RoomCandidate extends BaseTimeEntity {
     @Column(name = "registrant_id", nullable = false)
     private Long registrantId;
 
+    // 이 카드의 값이 어느 조회 기준으로 매겨졌는지. 방 설정이 바뀌면 여기와 달라진다.
+    // 컬럼 이름을 못박지 않으면 check_in_text 계열과 헷갈리는 이름이 만들어진다
+    @Embedded
+    @AttributeOverride(name = "checkIn", column = @Column(name = "priced_check_in"))
+    @AttributeOverride(name = "checkOut", column = @Column(name = "priced_check_out"))
+    @AttributeOverride(name = "guests", column = @Column(name = "priced_guests"))
+    private StayQuery pricedFor;
+
     // 지워도 행을 남긴다. 표와 코멘트가 candidateId 로만 후보를 가리켜서,
     // 행이 사라지면 마감된 투표의 결과와 남은 코멘트가 갈 곳을 잃는다
     @Column(nullable = false)
@@ -118,14 +126,14 @@ public class RoomCandidate extends BaseTimeEntity {
 
     public static RoomCandidate fromLink(String boardCode, AccommodationLink link,
                                          ParsedStay stay, ParsedRoom room,
-                                         String linkUrl, Long registrantId) {
+                                         String linkUrl, Long registrantId, StayQuery pricedFor) {
         RoomCandidate candidate = new RoomCandidate();
         candidate.boardCode = boardCode;
         candidate.platform = link.platform();
         candidate.externalStayId = link.stayId();
         candidate.externalRoomId = room.externalRoomId();
         candidate.registrantId = registrantId;
-        candidate.refresh(stay, room, linkUrl);
+        candidate.refresh(stay, room, linkUrl, pricedFor);
         return candidate;
     }
 
@@ -155,17 +163,22 @@ public class RoomCandidate extends BaseTimeEntity {
 
     // 되살리기는 새 등록이 아니라 원상복구다. 등록자와 등록 시각(createdAt)은 건드리지 않는다
     public void restore(Long userId, Long boardOwnerId, ParsedStay stay, ParsedRoom room,
-                        String linkUrl) {
+                        String linkUrl, StayQuery pricedFor) {
         if (!deleted) {
             throw new BusinessException(CandidateErrorCode.DUPLICATE_CANDIDATE);
         }
         ensureManagedBy(userId, boardOwnerId, CandidateErrorCode.NOT_RESTORABLE);
-        refresh(stay, room, linkUrl);
+        refresh(stay, room, linkUrl, pricedFor);
         this.deleted = false;
     }
 
     // 지워져 있는 동안 가격과 품절 여부가 바뀐다. 되살릴 때 링크를 다시 읽은 값으로 덮는다
-    private void refresh(ParsedStay stay, ParsedRoom room, String linkUrl) {
+    // 기준을 모르는 카드(이 기능 이전에 등록된 것)도 예전 기준으로 본다
+    public boolean isStaleFor(StayQuery current) {
+        return pricedFor == null || !pricedFor.equals(current);
+    }
+
+    public void refresh(ParsedStay stay, ParsedRoom room, String linkUrl, StayQuery pricedFor) {
         this.stayName = stay.name();
         this.roomName = room.name();
         this.address = stay.address();
@@ -181,6 +194,7 @@ public class RoomCandidate extends BaseTimeEntity {
         this.amenities.addAll(stay.amenities());
         this.benefit = room.benefit();
         this.soldOut = room.soldOut();
+        this.pricedFor = pricedFor;
     }
 
     // 지우기 실패와 되살리기 실패는 사용자에게 다른 문장이어야 해서 에러 코드를 받는다

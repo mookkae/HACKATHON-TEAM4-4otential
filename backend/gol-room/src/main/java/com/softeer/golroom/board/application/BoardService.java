@@ -2,6 +2,7 @@ package com.softeer.golroom.board.application;
 
 import com.softeer.golroom.board.application.dto.BoardCreateCommand;
 import com.softeer.golroom.board.application.dto.BoardInfo;
+import com.softeer.golroom.board.application.dto.BoardSettingsCommand;
 import com.softeer.golroom.board.application.dto.BoardSummaryInfo;
 import com.softeer.golroom.board.domain.*;
 import com.softeer.golroom.board.domain.event.MemberJoined;
@@ -9,6 +10,7 @@ import com.softeer.golroom.board.exception.BoardErrorCode;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.application.UserService;
 import com.softeer.golroom.user.domain.User;
+import com.softeer.golroom.vote.application.VoteQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ public class BoardService {
     private final BoardMemberRepository boardMemberRepository;
     private final UserService userService;
     private final ApplicationEventPublisher eventPublisher;
+    private final VoteQueryService voteQueryService;
     private final Clock clock;
 
     @Transactional
@@ -116,6 +119,40 @@ public class BoardService {
 
         if (!info.hasMember(userId)) {
             throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
+        }
+        return info;
+    }
+
+    @Transactional
+    public BoardInfo changeSettings(String code, Long userId, BoardSettingsCommand command) {
+        BoardInfo info = findAsHost(code, userId);
+
+        // 투표 중에는 후보도 못 지운다. 날짜와 인원은 그 후보들의 가격 전제라 같이 막는다
+        if (voteQueryService.hasOpenVote(code)) {
+            throw new BusinessException(BoardErrorCode.SETTINGS_LOCKED_BY_VOTE);
+        }
+
+        Board board = findByCode(code);
+        board.changeSettings(
+                TravelPeriod.of(command.startDate(), command.endDate()),
+                command.headcount(), LocalDate.now(clock),
+                (int) boardMemberRepository.countByBoard(board));
+        return info(board);
+    }
+
+    // 외부 사이트를 다시 읽는 경로라 여행이 끝난 방은 막는다
+    public BoardInfo findOngoingAsHost(String code, Long userId) {
+        BoardInfo info = findOngoingAsMember(code, userId);
+        return ensureHost(info, userId);
+    }
+
+    public BoardInfo findAsHost(String code, Long userId) {
+        return ensureHost(findAsMember(code, userId), userId);
+    }
+
+    private BoardInfo ensureHost(BoardInfo info, Long userId) {
+        if (!info.ownerId().equals(userId)) {
+            throw new BusinessException(BoardErrorCode.NOT_HOST);
         }
         return info;
     }

@@ -11,7 +11,10 @@ public enum BoardErrorCode implements ErrorCode {
     DUPLICATE_NICKNAME(HttpStatus.CONFLICT, "이미 같은 닉네임의 참여자가 있습니다. 다른 닉네임으로 들어와 주세요."),
     HEADCOUNT_EXCEEDED(HttpStatus.CONFLICT, "골룸방 인원이 모두 찼습니다."),
     BOARD_ENDED(HttpStatus.CONFLICT, "여행이 끝난 골룸방입니다. 후보를 새로 올리거나 지울 수 없습니다."),
-    NOT_A_MEMBER(HttpStatus.FORBIDDEN, "이 골룸방의 참여자만 할 수 있습니다.");
+    NOT_A_MEMBER(HttpStatus.FORBIDDEN, "이 골룸방의 참여자만 할 수 있습니다."),
+    NOT_HOST(HttpStatus.FORBIDDEN, "골룸장만 할 수 있습니다."),
+    HEADCOUNT_BELOW_MEMBERS(HttpStatus.CONFLICT, "이미 들어온 참여자보다 적은 인원으로는 바꿀 수 없습니다."),
+    SETTINGS_LOCKED_BY_VOTE(HttpStatus.CONFLICT, "투표가 진행 중이라 방 설정을 바꿀 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;

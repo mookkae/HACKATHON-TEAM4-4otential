@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.softeer.golroom.candidate.application.CandidateSort;
 import com.softeer.golroom.support.IntegrationTestSupport;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -216,7 +217,8 @@ class RoomCandidateRepositoryTest extends IntegrationTestSupport {
 
         return RoomCandidate.fromLink(boardCode,
                 new AccommodationLink(Platform.YEOGI, "49688"), stay, room,
-                "https://www.yeogi.com/domestic-accommodations/49688", REGISTRANT_ID);
+                "https://www.yeogi.com/domestic-accommodations/49688", REGISTRANT_ID,
+                StayQuery.of(LocalDate.of(2026, 9, 6), LocalDate.of(2026, 9, 8), 4));
     }
 
     private String text(LocalTime time) {

@@ -8,6 +8,7 @@ import com.softeer.golroom.candidate.presentation.request.CandidateRegisterReque
 import com.softeer.golroom.candidate.presentation.response.CandidatePageResponse;
 import com.softeer.golroom.candidate.presentation.response.CandidateResponse;
 import com.softeer.golroom.candidate.presentation.response.PreviewResponse;
+import com.softeer.golroom.candidate.presentation.response.RefreshResponse;
 import com.softeer.golroom.user.application.dto.UserIdentity;
 import com.softeer.golroom.user.presentation.support.CurrentUser;
 import jakarta.validation.Valid;
@@ -84,6 +85,13 @@ public class RoomCandidateController {
 
         return ResponseEntity.ok(
                 CandidatePageResponse.from(candidateService.list(code, identity.id(), query)));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<RefreshResponse> refresh(@PathVariable String code,
+                                                   @CurrentUser UserIdentity identity) {
+        return ResponseEntity.ok(
+                RefreshResponse.from(candidateService.refreshStale(code, identity.id())));
     }
 
     @DeleteMapping("/{candidateId}")

@@ -94,6 +94,52 @@ class BoardTest {
         assertThat(board().getPaymentMethods()).isEmpty();
     }
 
+    // 방을 만들 때 막은 것과 같은 이유로 수정도 막는다
+    @DisplayName("지난 날짜로 시작하도록 일정을 바꿀 수 없다")
+    @Test
+    void rejectsPastStartDateOnChange() {
+        // given
+        LocalDate today = LocalDate.of(2026, 9, 1);
+        Board board = board();
+
+        // when & then
+        assertThatThrownBy(() -> board.changeSettings(
+                TravelPeriod.of(today.minusDays(1), today.plusDays(2)), 4, today, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(BoardErrorCode.PAST_START_DATE.message());
+    }
+
+    // 정원을 줄여 이미 들어온 사람을 밀어낼 수는 없다
+    @DisplayName("이미 들어온 참여자 수보다 적은 정원으로 바꿀 수 없다")
+    @Test
+    void rejectsHeadcountBelowCurrentMembers() {
+        // given : 세 명이 들어와 있는 방
+        LocalDate today = LocalDate.of(2026, 9, 1);
+        Board board = board();
+
+        // when & then
+        assertThatThrownBy(() -> board.changeSettings(
+                TravelPeriod.of(today.plusDays(10), today.plusDays(12)), 2, today, 3))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(BoardErrorCode.HEADCOUNT_BELOW_MEMBERS.message());
+    }
+
+    @DisplayName("일정과 인원을 함께 바꾼다")
+    @Test
+    void changesPeriodAndHeadcount() {
+        // given
+        LocalDate today = LocalDate.of(2026, 9, 1);
+        Board board = board();
+
+        // when
+        board.changeSettings(TravelPeriod.of(today.plusDays(20), today.plusDays(23)), 6, today, 3);
+
+        // then
+        assertThat(board.getPeriod().startDate()).isEqualTo(today.plusDays(20));
+        assertThat(board.nights()).isEqualTo(3);
+        assertThat(board.getHeadcount()).isEqualTo(6);
+    }
+
     private Board board() {
         return Board.of(CODE, "경주 먹방팟", PERIOD, 4, OWNER, LocalDate.of(2026, 9, 1));
     }

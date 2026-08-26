@@ -33,6 +33,7 @@ public record CandidateInfo(
         boolean soldOut,
         boolean deleted,
         CandidateAvailability availability,
+        boolean stale,
         RegistrantInfo registrant,
         LocalDateTime registeredAt,
         long commentCount
@@ -71,6 +72,7 @@ public record CandidateInfo(
                 candidate.isSoldOut(),
                 candidate.isDeleted(),
                 candidate.availability(),
+                candidate.isStaleFor(board.stayQuery()),
                 new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
                 candidate.getCreatedAt(),
                 commentCount);

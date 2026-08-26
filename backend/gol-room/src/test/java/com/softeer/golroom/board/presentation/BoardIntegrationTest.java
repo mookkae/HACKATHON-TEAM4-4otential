@@ -1,5 +1,7 @@
 package com.softeer.golroom.board.presentation;
 
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
 import java.time.LocalDate;
@@ -63,6 +65,9 @@ class BoardIntegrationTest extends IntegrationTestSupport {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private RoomCandidateRepository candidateRepository;
 
     @Test
     @DisplayName("시나리오 1 : 방을 만들면 초대 코드가 나오고 만든 사람이 첫 참여자가 된다")
@@ -293,6 +298,70 @@ class BoardIntegrationTest extends IntegrationTestSupport {
                         .content(body))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PAST_START_DATE"));
+    }
+
+    @Test
+    @DisplayName("시나리오 N : 방장은 일정과 인원을 바꾸고, 참여자는 바꿀 수 없다")
+    void scenarioN_ChangeSettings() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = readCode(createBoard(owner));
+        Cookie member = register("최화진");
+        join(code, member, "최화진");
+
+        // when & then : 방장이 하루 미루고 인원을 늘린다
+        mockMvc.perform(put("/api/boards/{code}/settings", code)
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsBody(START.plusDays(1), END.plusDays(2), 6)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.startDate").value(START.plusDays(1).toString()))
+                .andExpect(jsonPath("$.nights").value(3))
+                .andExpect(jsonPath("$.headcount").value(6));
+
+        // and : 참여자는 바꿀 수 없다
+        mockMvc.perform(put("/api/boards/{code}/settings", code)
+                        .cookie(member)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsBody(START, END, 6)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_HOST"));
+
+        // and : 이미 둘이 들어와 있어 정원을 한 명으로 줄일 수 없다
+        mockMvc.perform(put("/api/boards/{code}/settings", code)
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsBody(START.plusDays(1), END.plusDays(2), 1)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("HEADCOUNT_BELOW_MEMBERS"));
+    }
+
+    // 투표 중에 날짜가 바뀌면 이미 던진 표가 무엇에 대한 표였는지 흐려진다.
+    // 후보 삭제를 막은 것과 같은 이유다(#39)
+    @Test
+    @DisplayName("시나리오 N+1 : 투표가 진행 중이면 방 설정을 바꿀 수 없다")
+    void scenarioN1_RejectsSettingsChangeWhileVoteOpen() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = readCode(createBoard(owner));
+        candidateRepository.save(
+                CandidateFixture.candidate(code, "1", "스카이베이호텔 경포", 242_000L, 1L));
+        mockMvc.perform(post("/api/boards/{code}/votes", code).cookie(owner))
+                .andExpect(status().isCreated());
+
+        // when & then
+        mockMvc.perform(put("/api/boards/{code}/settings", code)
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(settingsBody(START.plusDays(1), END.plusDays(1), 4)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SETTINGS_LOCKED_BY_VOTE"));
+    }
+
+    private String settingsBody(LocalDate start, LocalDate end, int headcount) {
+        return """
+                {"startDate":"%s","endDate":"%s","headcount":%d}
+                """.formatted(start, end, headcount);
     }
 
     private org.springframework.test.web.servlet.ResultActions join(

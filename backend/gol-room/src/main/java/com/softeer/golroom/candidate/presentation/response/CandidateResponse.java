@@ -32,6 +32,7 @@ public record CandidateResponse(
         boolean soldOut,
         boolean deleted,
         CandidateAvailability availability,
+        boolean stale,
         RegistrantResponse registrant,
         LocalDateTime registeredAt,
         long commentCount
@@ -46,7 +47,7 @@ public record CandidateResponse(
                 info.checkOutText(), info.checkOutUntil(),
                 info.freeCancellation(), info.cancelPolicy(),
                 info.amenities(), info.benefit(), info.soldOut(),
-                info.deleted(), info.availability(),
+                info.deleted(), info.availability(), info.stale(),
                 new RegistrantResponse(info.registrant().userId(), info.registrant().nickname()),
                 info.registeredAt(), info.commentCount());
     }

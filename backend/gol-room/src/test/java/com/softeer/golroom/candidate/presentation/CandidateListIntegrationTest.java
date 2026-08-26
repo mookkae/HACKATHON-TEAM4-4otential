@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,8 +17,10 @@ import com.softeer.golroom.candidate.domain.Platform;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
 import com.softeer.golroom.candidate.domain.RoomPrice;
+import com.softeer.golroom.candidate.domain.StayQuery;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -71,6 +74,9 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
             {"name":"강릉팟","startDate":"2026-09-06","endDate":"2026-09-11","headcount":4}
             """;
     private static final String LIST_PATH = "/api/boards/%s/candidates";
+    // 방 생성 본문의 날짜·인원과 같아야 카드가 예전 기준으로 잡히지 않는다
+    private static final StayQuery QUERY =
+            StayQuery.of(LocalDate.of(2026, 9, 6), LocalDate.of(2026, 9, 11), 4);
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -303,6 +309,34 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.candidates[2].availability").value("DELETED"));
     }
 
+    // 방장이 날짜를 바꾸면 그 방 후보 카드의 가격은 전부 예전 기준이 된다
+    @Test
+    @DisplayName("시나리오 10 : 방 일정이 바뀌면 후보 카드가 예전 기준으로 내려온다")
+    void scenario10_MarksStaleAfterSettingsChange() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        seed(code, "1", 100_000L);
+
+        mockMvc.perform(get(LIST_PATH.formatted(code)).cookie(owner))
+                .andExpect(jsonPath("$.candidates[0].stale").value(false));
+
+        // when : 하루 미룬다
+        mockMvc.perform(put("/api/boards/" + code + "/settings")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"startDate":"2026-09-07","endDate":"2026-09-11","headcount":4}
+                                """))
+                .andExpect(status().isOk());
+
+        // then : 값은 그대로 두고 예전 기준이라는 것만 알린다
+        mockMvc.perform(get(LIST_PATH.formatted(code)).cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.candidates[0].stale").value(true))
+                .andExpect(jsonPath("$.candidates[0].totalWon").value(100_000));
+    }
+
     private JsonNode listBody(Cookie cookie, String code, String... params) throws Exception {
         var request = get(LIST_PATH.formatted(code)).cookie(cookie);
         for (int index = 0; index < params.length; index += 2) {
@@ -351,7 +385,7 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
 
         RoomCandidate saved = candidateRepository.save(RoomCandidate.fromLink(code,
                 new AccommodationLink(Platform.YEOGI, "49688"), stay, room,
-                "https://www.yeogi.com/domestic-accommodations/49688", 1L));
+                "https://www.yeogi.com/domestic-accommodations/49688", 1L, QUERY));
 
         jdbcTemplate.update("update room_candidates set created_at = ? where id = ?",
                 LocalDateTime.of(2026, 9, 1, 0, 0).plusMinutes(saved.getId()), saved.getId());

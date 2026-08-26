@@ -3,6 +3,7 @@ package com.softeer.golroom.board.application.dto;
 import com.softeer.golroom.board.domain.Board;
 import com.softeer.golroom.board.domain.BoardMember;
 import com.softeer.golroom.board.domain.PaymentMethod;
+import com.softeer.golroom.candidate.domain.StayQuery;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
@@ -20,6 +21,11 @@ public record BoardInfo(
         Set<PaymentMethod> paymentMethods,
         List<BoardMemberInfo> members
 ) {
+    // 후보 카드의 가격이 어느 기준으로 매겨져야 하는지. 숙소 조회 URL 도 이 값으로 만들어진다
+    public StayQuery stayQuery() {
+        return StayQuery.of(startDate, endDate, headcount);
+    }
+
     public boolean hasMember(Long userId) {
         return members.stream().anyMatch(member -> member.userId().equals(userId));
     }

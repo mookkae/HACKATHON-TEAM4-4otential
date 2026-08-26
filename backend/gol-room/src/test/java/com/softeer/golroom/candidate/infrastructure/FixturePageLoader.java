@@ -1,5 +1,7 @@
 package com.softeer.golroom.candidate.infrastructure;
 
+import com.softeer.golroom.candidate.exception.CandidateErrorCode;
+import com.softeer.golroom.common.exception.BusinessException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -12,8 +14,22 @@ import org.springframework.core.io.ClassPathResource;
 // 파서까지 가짜로 만들면 정작 깨지기 쉬운 부분이 통합 테스트에서 빠진다
 public class FixturePageLoader extends HttpPageLoader {
 
+    // 숙소 사이트가 응답하지 않는 상황을 만들 때 켠다
+    private boolean failing;
+
+    public void failNextReads() {
+        this.failing = true;
+    }
+
+    public void reset() {
+        this.failing = false;
+    }
+
     @Override
     public String load(URI url, Map<String, String> headers) {
+        if (failing) {
+            throw new BusinessException(CandidateErrorCode.LINK_READ_FAILED);
+        }
         return read(fixtureFor(url));
     }
 

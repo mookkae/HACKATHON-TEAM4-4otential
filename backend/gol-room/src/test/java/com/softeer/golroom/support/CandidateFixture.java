@@ -8,6 +8,8 @@ import com.softeer.golroom.candidate.domain.ParsedStay;
 import com.softeer.golroom.candidate.domain.Platform;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import com.softeer.golroom.candidate.domain.RoomPrice;
+import com.softeer.golroom.candidate.domain.StayQuery;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -16,6 +18,9 @@ import java.util.List;
 public final class CandidateFixture {
 
     private static final String LINK_URL = "https://www.yeogi.com/domestic-accommodations/49688";
+    // 조회 기준을 따지지 않는 테스트가 대부분이라 기본값을 둔다. 기준을 보는 테스트는 넘겨서 쓴다
+    private static final StayQuery QUERY =
+            StayQuery.of(LocalDate.now().plusDays(30), LocalDate.now().plusDays(32), 4);
 
     private CandidateFixture() {
     }
@@ -44,6 +49,6 @@ public final class CandidateFixture {
 
         return RoomCandidate.fromLink(boardCode,
                 new AccommodationLink(Platform.YEOGI, "49688"), stay, room,
-                LINK_URL, registrantId);
+                LINK_URL, registrantId, QUERY);
     }
 }
