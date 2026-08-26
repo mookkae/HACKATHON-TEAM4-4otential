@@ -31,10 +31,16 @@ public record CandidateInfo(
         String benefit,
         boolean soldOut,
         RegistrantInfo registrant,
-        LocalDateTime registeredAt
+        LocalDateTime registeredAt,
+        long commentCount
 ) {
-    // 카드에 뜨는 것은 id 가 아니라 "최화진" 이고, 닉네임은 골룸방마다 다르다
+    // 방금 만든 후보에는 코멘트가 아직 없다
     public static CandidateInfo of(RoomCandidate candidate, BoardInfo board) {
+        return of(candidate, board, 0L);
+    }
+
+    // 카드에 뜨는 것은 id 가 아니라 "최화진" 이고, 닉네임은 골룸방마다 다르다
+    public static CandidateInfo of(RoomCandidate candidate, BoardInfo board, long commentCount) {
         Long registrantId = candidate.getRegistrantId();
 
         return new CandidateInfo(
@@ -61,7 +67,8 @@ public record CandidateInfo(
                 candidate.getBenefit(),
                 candidate.isSoldOut(),
                 new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
-                candidate.getCreatedAt());
+                candidate.getCreatedAt(),
+                commentCount);
     }
 
     public record RegistrantInfo(Long userId, String nickname) {}

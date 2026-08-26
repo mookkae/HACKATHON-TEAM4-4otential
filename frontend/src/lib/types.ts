@@ -106,6 +106,8 @@ export type ServerCandidate = {
   soldOut: boolean;
   registrant: Registrant;
   registeredAt: string;
+  /** 카드의 말풍선 숫자. 후보에 달린 코멘트 수다 */
+  commentCount: number;
 };
 
 /*

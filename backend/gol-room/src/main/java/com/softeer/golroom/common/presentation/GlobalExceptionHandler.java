@@ -19,12 +19,14 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
 import org.springframework.validation.method.ParameterErrors;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 // 모든 실패 응답을 ProblemDetail(RFC 9457)로 통일한다.
@@ -92,6 +94,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         List<ValidationErrorResponse> errors = exception.getParameterValidationResults().stream()
                 .flatMap(GlobalExceptionHandler::toValidationErrors)
                 .toList();
+
+        return handleExceptionInternal(
+                exception, invalidRequest(exception, errors, request), headers, status, request);
+    }
+
+    // 쿼리 파라미터를 enum 이나 시각으로 바꾸지 못하면 여기로 온다.
+    // 재정의하지 않으면 이 저장소의 다른 모든 실패와 달리 code 없는 응답이 나간다
+    @Override
+    protected @Nullable ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException exception,
+            HttpHeaders headers,
+            HttpStatusCode status,
+            WebRequest request) {
+
+        String field = exception instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : Objects.requireNonNullElse(exception.getPropertyName(), "unknown");
+        List<ValidationErrorResponse> errors =
+                List.of(new ValidationErrorResponse(field, "값을 해석할 수 없습니다."));
 
         return handleExceptionInternal(
                 exception, invalidRequest(exception, errors, request), headers, status, request);

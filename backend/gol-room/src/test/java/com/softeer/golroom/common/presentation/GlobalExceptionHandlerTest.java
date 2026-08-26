@@ -23,6 +23,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -77,6 +78,18 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.errors").isEmpty());
     }
 
+    // 목록 정렬처럼 enum 을 쿼리 파라미터로 받는 곳에서 오타가 나면 이 경로를 탄다
+    @Test
+    @DisplayName("해석할 수 없는 쿼리 파라미터는 400 INVALID_REQUEST와 파라미터명을 담는다")
+    void queryParameterTypeMismatch() throws Exception {
+        mockMvc.perform(get("/test/sort").param("sort", "없는값"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.errors[0].field").value("sort"))
+                .andExpect(jsonPath("$.errors[0].message").value("값을 해석할 수 없습니다."));
+    }
+
     @Test
     @DisplayName("매핑되지 않은 예외는 내부 메시지를 감추고 500 INTERNAL_ERROR로 내려간다")
     void unexpectedException() throws Exception {
@@ -98,6 +111,10 @@ class GlobalExceptionHandlerTest {
         void validate(@Valid @RequestBody TestRequest request) {
         }
 
+        @GetMapping("/test/sort")
+        void sort(@RequestParam TestSort sort) {
+        }
+
         @GetMapping("/test/boom")
         void boom() {
             throw new IllegalStateException("노출되면 안 되는 내부 메시지");
@@ -105,6 +122,10 @@ class GlobalExceptionHandlerTest {
     }
 
     record TestRequest(@NotBlank(message = "제목은 필수입니다.") String title) {
+    }
+
+    enum TestSort {
+        LATEST
     }
 
     enum TestErrorCode implements ErrorCode {

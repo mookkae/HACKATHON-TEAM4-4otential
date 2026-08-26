@@ -30,7 +30,8 @@ public record CandidateResponse(
         String benefit,
         boolean soldOut,
         RegistrantResponse registrant,
-        LocalDateTime registeredAt
+        LocalDateTime registeredAt,
+        long commentCount
 ) {
     public static CandidateResponse from(CandidateInfo info) {
         return new CandidateResponse(
@@ -43,7 +44,7 @@ public record CandidateResponse(
                 info.freeCancellation(), info.cancelPolicy(),
                 info.amenities(), info.benefit(), info.soldOut(),
                 new RegistrantResponse(info.registrant().userId(), info.registrant().nickname()),
-                info.registeredAt());
+                info.registeredAt(), info.commentCount());
     }
 
     public record RegistrantResponse(Long userId, String nickname) {}

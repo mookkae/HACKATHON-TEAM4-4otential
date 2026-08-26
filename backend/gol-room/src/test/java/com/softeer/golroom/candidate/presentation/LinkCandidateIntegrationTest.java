@@ -119,14 +119,14 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
         // then : 카드에 등록자가 닉네임으로 남는다
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].platform").value("YEOGI"))
-                .andExpect(jsonPath("$[0].registrant.nickname").value("김골룸"))
+                .andExpect(jsonPath("$.candidates.length()").value(2))
+                .andExpect(jsonPath("$.candidates[0].platform").value("YEOGI"))
+                .andExpect(jsonPath("$.candidates[0].registrant.nickname").value("김골룸"))
                 // then : 편의시설과 혜택도 카드에 함께 내려간다
-                .andExpect(jsonPath("$[0].amenities").isNotEmpty())
-                .andExpect(jsonPath("$[0].benefit").isNotEmpty())
+                .andExpect(jsonPath("$.candidates[0].amenities").isNotEmpty())
+                .andExpect(jsonPath("$.candidates[0].benefit").isNotEmpty())
                 // then : 카드에서 링크를 열면 카드에 적힌 가격과 같은 화면이 떠야 한다
-                .andExpect(jsonPath("$[0].linkUrl").value(
+                .andExpect(jsonPath("$.candidates[0].linkUrl").value(
                         Matchers.containsString("checkIn=2026-09-06")));
     }
 
@@ -156,11 +156,11 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
 
         // then : 처음 올린 사람이 그대로 등록자로 남는다
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
-                .andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].registrant.nickname").value("김골룸"))
+                .andExpect(jsonPath("$.candidates.length()").value(1))
+                .andExpect(jsonPath("$.candidates[0].registrant.nickname").value("김골룸"))
                 // then : 편의시설과 혜택도 카드에 함께 내려간다
-                .andExpect(jsonPath("$[0].amenities").isNotEmpty())
-                .andExpect(jsonPath("$[0].benefit").isNotEmpty());
+                .andExpect(jsonPath("$.candidates[0].amenities").isNotEmpty())
+                .andExpect(jsonPath("$.candidates[0].benefit").isNotEmpty());
     }
 
     @Test
@@ -211,7 +211,7 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
 
         // then
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
-                .andExpect(jsonPath("$.length()").value(0));
+                .andExpect(jsonPath("$.candidates.length()").value(0));
     }
 
     // 방장이 아닌 참여자 둘 중 한 명이 올리고 다른 한 명이 지우려 한다
@@ -273,7 +273,7 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
 
         // then
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
-                .andExpect(jsonPath("$.length()").value(1));
+                .andExpect(jsonPath("$.candidates.length()").value(1));
     }
 
     private long registerFirstRoom(Cookie cookie, String code) throws Exception {
@@ -356,8 +356,8 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
         // then
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[*].platform",
+                .andExpect(jsonPath("$.candidates.length()").value(2))
+                .andExpect(jsonPath("$.candidates[*].platform",
                         Matchers.containsInAnyOrder("YEOGI", "YANOLJA")));
     }
 

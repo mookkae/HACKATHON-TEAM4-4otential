@@ -3,19 +3,23 @@ package com.softeer.golroom.candidate.application;
 import com.softeer.golroom.board.application.BoardService;
 import com.softeer.golroom.board.application.dto.BoardInfo;
 import com.softeer.golroom.candidate.application.dto.CandidateInfo;
+import com.softeer.golroom.candidate.application.dto.CandidateListQuery;
 import com.softeer.golroom.candidate.application.dto.LinkRegisterCommand;
 import com.softeer.golroom.candidate.application.dto.PreviewInfo;
 import com.softeer.golroom.candidate.domain.*;
 import com.softeer.golroom.candidate.exception.CandidateErrorCode;
 import com.softeer.golroom.candidate.infrastructure.AccommodationReader;
 import com.softeer.golroom.candidate.infrastructure.AccommodationReaders;
+import com.softeer.golroom.comment.application.CommentService;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.application.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +29,7 @@ public class RoomCandidateService {
     private final RoomCandidateRepository candidateRepository;
     private final BoardService boardService;
     private final UserService userService;
+    private final CommentService commentService;
     private final AccommodationReaders readers;
 
     public PreviewInfo preview(String code, String userToken, String rawUrl) {
@@ -57,12 +62,20 @@ public class RoomCandidateService {
                 .toList();
     }
 
-    public List<CandidateInfo> list(String code, String userToken) {
+    public Page<CandidateInfo> list(String code, String userToken, CandidateListQuery query) {
         BoardInfo board = boardService.findAsMember(code, userToken);
 
-        return candidateRepository.findAllByBoardCodeOrderByIdDesc(code).stream()
-                .map(candidate -> CandidateInfo.of(candidate, board))
-                .toList();
+        Page<RoomCandidate> found = candidateRepository.findPage(code,
+                query.freeCancellation(), query.checkInBefore(), query.checkOutAfter(),
+                query.pageable());
+
+        // 카드마다 세면 목록 화면에서 후보 수만큼 쿼리가 늘어난다. 이 페이지 몫을 한 번에 가져온다
+        Map<Long, Long> commentCounts = commentService.countsByCandidateIds(
+                found.getContent().stream().map(RoomCandidate::getId).toList());
+
+        // open-in-view 가 꺼져 있어 DTO 조립을 이 트랜잭션 안에서 끝낸다
+        return found.map(candidate -> CandidateInfo.of(
+                candidate, board, commentCounts.getOrDefault(candidate.getId(), 0L)));
     }
 
     @Transactional

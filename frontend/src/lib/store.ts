@@ -317,6 +317,8 @@ export function addManualCandidate(
     soldOut: false,
     registrant: { userId: me.id, nickname: me.nickname },
     registeredAt: new Date().toISOString(),
+    // 직접 입력 후보는 서버에 없어 코멘트를 달 곳도 없다
+    commentCount: 0,
     likedBy: [],
   };
   local.addManualCandidate(code, candidate);

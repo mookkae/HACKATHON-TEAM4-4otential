@@ -167,9 +167,51 @@ export function registerCandidates(
   });
 }
 
+/*
+ * 목록은 배열이 아니라 개수와 함께 온다. 머리말의 "등록된 숙소 후보 N개" 와
+ * 아래로 내렸을 때 더 부를 것이 있는지가 배열에는 실릴 자리가 없기 때문이다.
+ *
+ * totalElements 는 필터를 적용한 뒤의 개수다. 조건을 걸어 놓고 "등록된 숙소 후보 N개" 라고
+ * 쓰면 실제 등록된 수와 어긋나므로, 칩이 걸린 화면은 "조건에 맞는 숙소 N개" 로 적어야 한다.
+ */
+export type CandidatePage = {
+  candidates: ServerCandidate[];
+  page: number;
+  size: number;
+  totalElements: number;
+  hasNext: boolean;
+};
+
+export type CandidateListParams = {
+  sort?: "LATEST" | "PRICE_LOW";
+  freeCancellation?: boolean;
+  /** "15:00" 처럼 시:분. 체크인이 이 시각 이전인 후보만 남긴다 */
+  checkInBefore?: string;
+  /** "11:00" 처럼 시:분. 체크아웃이 이 시각 이후인 후보만 남긴다 */
+  checkOutAfter?: string;
+  page?: number;
+  size?: number;
+};
+
 /** 참여자만 볼 수 있다. 등록자 닉네임과 가격이 함께 담기기 때문이다 */
-export function fetchCandidates(code: string): Promise<ServerCandidate[]> {
-  return request<ServerCandidate[]>(`/boards/${code}/candidates`);
+export function fetchCandidatePage(
+  code: string,
+  params: CandidateListParams = {},
+): Promise<CandidatePage> {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined) query.set(key, String(value));
+  }
+  const suffix = query.size === 0 ? "" : `?${query}`;
+
+  return request<CandidatePage>(`/boards/${code}/candidates${suffix}`);
+}
+
+/* 정렬과 필터를 쓰지 않는 화면은 한 페이지만 받아 배열로 쓴다 */
+export async function fetchCandidates(code: string): Promise<ServerCandidate[]> {
+  const page = await fetchCandidatePage(code);
+
+  return page.candidates;
 }
 
 export function removeCandidate(code: string, id: number): Promise<void> {
