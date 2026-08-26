@@ -183,10 +183,9 @@ function MembersPopup({
   code: string;
   board: Board;
 }) {
-  const router = useRouter();
   /* QR 보기는 화면을 옮기지 않고 같은 카드 안에서 뒤로가기 화살표와 함께 바뀐다 (피그마) */
   const [view, setView] = useState<"list" | "qr">("list");
-  const { url, share, copied } = useInviteShare(code, board.name);
+  const { url, copy, copied } = useInviteShare(code);
 
   if (!open) return null;
 
@@ -260,7 +259,7 @@ function MembersPopup({
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
-                  onClick={() => void share()}
+                  onClick={() => void copy()}
                   className="flex h-[49px] min-w-0 flex-1 items-center justify-between gap-2 rounded-[4px] border border-line px-4 text-[15px] font-semibold text-accent active:bg-surface"
                 >
                   <span className="truncate">

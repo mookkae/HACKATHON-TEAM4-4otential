@@ -14,7 +14,7 @@ export default function InvitePage({
   const router = useRouter();
   const { board } = useBoard(code);
   const name = board?.name ?? "골룸방";
-  const { url, share, copied } = useInviteShare(code, name);
+  const { url, copy, copied } = useInviteShare(code);
 
   return (
     <Screen>
@@ -43,7 +43,7 @@ export default function InvitePage({
       </Body>
 
       <Dock>
-        <Button onClick={() => void share()}>
+        <Button onClick={() => void copy()}>
           {copied ? "링크 복사됨" : "친구에게 공유하기"}
         </Button>
         <Button variant="ghost" onClick={() => router.replace(`/room/${code}`)}>

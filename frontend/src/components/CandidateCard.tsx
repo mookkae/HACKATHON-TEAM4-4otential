@@ -219,7 +219,7 @@ export function CandidateCard({
         남겨 두면 아직 고를 수 있는 것처럼 읽힌다. 그 자리에 왜 담을 수 없는지를 적는다.
       */}
       {STATE_NOTICE[state] ? (
-        <p className="py-4 text-center text-[20px] leading-[1.4] text-muted">
+        <p className="py-4 text-center text-[20px] font-bold leading-[1.4] text-muted">
           {STATE_NOTICE[state]}
         </p>
       ) : (
@@ -284,7 +284,7 @@ export function CandidateHero({
         />
       )}
       {STATE_NOTICE[heroState] ? (
-        <p className="mt-1 text-[20px] leading-[1.4] text-muted">
+        <p className="mt-1 text-[20px] font-bold leading-[1.4] text-muted">
           {STATE_NOTICE[heroState]}
         </p>
       ) : null}
