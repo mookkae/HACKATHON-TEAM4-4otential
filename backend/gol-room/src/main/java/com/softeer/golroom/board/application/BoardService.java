@@ -4,17 +4,21 @@ import com.softeer.golroom.board.application.dto.BoardCreateCommand;
 import com.softeer.golroom.board.application.dto.BoardInfo;
 import com.softeer.golroom.board.application.dto.BoardSummaryInfo;
 import com.softeer.golroom.board.domain.*;
+import com.softeer.golroom.board.domain.event.MemberJoined;
 import com.softeer.golroom.board.exception.BoardErrorCode;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.user.application.UserService;
 import com.softeer.golroom.user.domain.User;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +31,7 @@ public class BoardService {
     private final BoardRepository boardRepository;
     private final BoardMemberRepository boardMemberRepository;
     private final UserService userService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public BoardInfo create(String userToken, BoardCreateCommand command) {
@@ -64,6 +69,8 @@ public class BoardService {
         }
         ensureNicknameFree(board, resolved);
         boardMemberRepository.save(BoardMember.of(board, user, resolved));
+        eventPublisher.publishEvent(new MemberJoined(
+                UUID.randomUUID().toString(), board.getId(), user.getId(), resolved, LocalDateTime.now()));
         return info(board);
     }
 

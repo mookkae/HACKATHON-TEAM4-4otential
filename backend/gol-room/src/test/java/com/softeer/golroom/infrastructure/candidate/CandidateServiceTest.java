@@ -2,13 +2,24 @@ package com.softeer.golroom.infrastructure.candidate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.softeer.golroom.board.domain.Board;
+import com.softeer.golroom.board.domain.BoardMember;
+import com.softeer.golroom.board.domain.BoardMemberRepository;
+import com.softeer.golroom.board.domain.BoardRepository;
+import com.softeer.golroom.board.domain.InviteCode;
 import com.softeer.golroom.support.IntegrationTestSupport;
+import com.softeer.golroom.user.domain.User;
+import com.softeer.golroom.user.domain.UserRepository;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
+@RecordApplicationEvents
 class CandidateServiceTest extends IntegrationTestSupport {
 
     @Autowired
@@ -16,6 +27,15 @@ class CandidateServiceTest extends IntegrationTestSupport {
 
     @Autowired
     private CandidateRepository candidateRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private BoardMemberRepository boardMemberRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     @DisplayName("활성 후보만 조회하면 비활성 후보는 빠진다")
     @Test
@@ -86,5 +106,36 @@ class CandidateServiceTest extends IntegrationTestSupport {
         assertThat(result.get().price()).isEqualTo(156000);
         assertThat(result.get().originalUrl()).isEqualTo("https://a");
         assertThat(result.get().active()).isTrue();
+    }
+
+    @DisplayName("후보를 등록하면 저장되고 CandidateAdded 이벤트가 발행된다")
+    @Test
+    void createSavesCandidateAndPublishesCandidateAdded(ApplicationEvents events) {
+        // given
+        User owner = userRepository.save(User.of("방장"));
+        Board board = boardRepository.save(Board.of(
+                InviteCode.issue(), "제주여행",
+                LocalDate.now().plusDays(1), LocalDate.now().plusDays(3), 4, owner));
+        boardMemberRepository.save(BoardMember.of(board, owner, "방장닉네임"));
+
+        // when
+        CandidateInfo result = candidateService.create(
+                board.getId(), "라마다", 156000, "https://a", owner.getId());
+
+        // then
+        assertThat(result.boardId()).isEqualTo(board.getId());
+        assertThat(result.title()).isEqualTo("라마다");
+        assertThat(result.price()).isEqualTo(156000);
+        assertThat(result.originalUrl()).isEqualTo("https://a");
+        assertThat(result.active()).isTrue();
+
+        assertThat(events.stream(CandidateAdded.class)).hasSize(1);
+        CandidateAdded event = events.stream(CandidateAdded.class).findFirst().orElseThrow();
+        assertThat(event.boardId()).isEqualTo(board.getId());
+        assertThat(event.candidateId()).isEqualTo(result.candidateId());
+        assertThat(event.actorId()).isEqualTo(owner.getId());
+        assertThat(event.actorName()).isEqualTo("방장닉네임");
+        assertThat(event.eventId()).isNotBlank();
+        assertThat(event.occurredAt()).isNotNull();
     }
 }
