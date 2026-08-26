@@ -27,7 +27,7 @@ public class CommentController {
                                                   @CurrentUser UserIdentity identity,
                                                   @Valid @RequestBody CommentContentRequest request) {
         CommentInfo info = commentService.create(
-                code, identity.token(), candidateId, request.content());
+                code, identity.id(), candidateId, request.content());
 
         return ResponseEntity.created(URI.create("/api/comments/" + info.id()))
                 .body(CommentResponse.of(info, identity.id()));
@@ -39,7 +39,7 @@ public class CommentController {
             @PathVariable Long candidateId,
             @CurrentUser UserIdentity identity) {
         return ResponseEntity.ok(
-                commentService.findByCandidate(code, identity.token(), candidateId).stream()
+                commentService.findByCandidate(code, identity.id(), candidateId).stream()
                         .map(info -> CommentResponse.of(info, identity.id()))
                         .toList());
     }
@@ -51,14 +51,14 @@ public class CommentController {
             @CurrentUser UserIdentity identity,
             @Valid @RequestBody CommentContentRequest request) {
         return ResponseEntity.ok(CommentResponse.of(
-                commentService.update(commentId, identity.token(), request.content()),
+                commentService.update(commentId, identity.id(), request.content()),
                 identity.id()));
     }
 
     @DeleteMapping("/comments/{commentId}")
     public ResponseEntity<Void> delete(@PathVariable Long commentId,
                                        @CurrentUser UserIdentity identity) {
-        commentService.delete(commentId, identity.token());
+        commentService.delete(commentId, identity.id());
 
         return ResponseEntity.noContent().build();
     }

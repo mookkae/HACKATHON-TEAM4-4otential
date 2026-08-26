@@ -12,7 +12,9 @@ public enum CandidateErrorCode implements ErrorCode {
     ROOM_NOT_FOUND(HttpStatus.BAD_REQUEST, "선택한 방을 찾을 수 없습니다. 목록을 다시 불러와 주세요."),
     DUPLICATE_CANDIDATE(HttpStatus.CONFLICT, "이미 등록된 숙소입니다."),
     CANDIDATE_NOT_FOUND(HttpStatus.NOT_FOUND, "후보를 찾을 수 없습니다."),
-    NOT_REMOVABLE(HttpStatus.FORBIDDEN, "올린 사람과 방장만 후보를 지울 수 있습니다.");
+    NOT_REMOVABLE(HttpStatus.FORBIDDEN, "올린 사람과 방장만 후보를 지울 수 있습니다."),
+    NOT_RESTORABLE(HttpStatus.FORBIDDEN, "올린 사람과 방장만 지워진 후보를 되살릴 수 있습니다."),
+    CANDIDATE_LOCKED_BY_VOTE(HttpStatus.CONFLICT, "투표가 진행 중이라 후보를 지울 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;

@@ -59,7 +59,7 @@ class NotificationEventListenerIntegrationTest extends IntegrationTestSupport {
         User newMember = userRepository.save(User.of("새참여자"));
 
         // when
-        boardService.join(board.getCode(), newMember.getToken(), "닉네임");
+        boardService.join(board.getCode(), newMember.getId(), "닉네임");
 
         // then
         // AFTER_COMMIT 리스너는 원본 트랜잭션 커밋과 동기적으로 실행되므로 join() 호출이
@@ -85,7 +85,7 @@ class NotificationEventListenerIntegrationTest extends IntegrationTestSupport {
         User newMember = userRepository.save(User.of("새참여자"));
 
         // when & then: NotificationEventListener가 예외를 삼키므로 join() 호출까지 전파되지 않는다
-        boardService.join(board.getCode(), newMember.getToken(), "닉네임");
+        boardService.join(board.getCode(), newMember.getId(), "닉네임");
 
         // then: 새 참여자는 정상적으로 참여자 목록에 반영돼 있다 (원본 트랜잭션은 이미 커밋됨)
         assertThat(boardMemberRepository.findByBoardAndUser(board, newMember)).isPresent();

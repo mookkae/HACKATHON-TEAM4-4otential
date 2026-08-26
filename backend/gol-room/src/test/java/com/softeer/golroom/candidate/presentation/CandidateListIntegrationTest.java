@@ -1,6 +1,7 @@
 package com.softeer.golroom.candidate.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -58,6 +59,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 8. 잘못된 요청
  * 없는 정렬 값과 상한을 넘는 크기는 400 이고 어느 파라미터가 문제인지 알려준다
+ * <p>
+ * 9. 흐린 카드의 자리
+ * 매진되거나 지워진 후보는 어떤 정렬에서도 뒤로 가고 전체 개수에는 들어간다
  */
 @DisplayName("숙소 후보 목록 조회 통합 테스트")
 class CandidateListIntegrationTest extends IntegrationTestSupport {
@@ -272,6 +276,33 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.errors[0].field").value("page"));
     }
 
+    // 지워진 후보와 매진된 후보는 화면에 흐리게 남는다(#39). 고를 수 없는 카드가 첫 장을 차지하면
+    // "가격 낮은 순" 첫 줄이 못 고르는 카드가 된다
+    @Test
+    @DisplayName("시나리오 9 : 매진과 지워진 후보는 가격 순에서도 뒤로 가고 개수에는 들어간다")
+    void scenario9_DimmedCandidatesGoLast() throws Exception {
+        // given : 가장 싼 것을 지우고, 그다음 싼 것은 매진이다
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        seed(code, "1", 300_000L);
+        seedSoldOut(code, "2", 100_000L);
+        Long cheapest = seed(code, "3", 50_000L);
+
+        mockMvc.perform(delete(LIST_PATH.formatted(code) + "/" + cheapest).cookie(owner))
+                .andExpect(status().isNoContent());
+
+        // when & then : 고를 수 있는 것 → 매진 → 지워진 것 순이고, 그 안에서만 가격 순이다
+        mockMvc.perform(get(LIST_PATH.formatted(code)).param("sort", "PRICE_LOW").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.candidates[0].totalWon").value(300_000))
+                .andExpect(jsonPath("$.candidates[0].availability").value("AVAILABLE"))
+                .andExpect(jsonPath("$.candidates[1].totalWon").value(100_000))
+                .andExpect(jsonPath("$.candidates[1].availability").value("SOLD_OUT"))
+                .andExpect(jsonPath("$.candidates[2].totalWon").value(50_000))
+                .andExpect(jsonPath("$.candidates[2].availability").value("DELETED"));
+    }
+
     private JsonNode listBody(Cookie cookie, String code, String... params) throws Exception {
         var request = get(LIST_PATH.formatted(code)).cookie(cookie);
         for (int index = 0; index < params.length; index += 2) {
@@ -285,27 +316,35 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
         return LocalTime.of(hour, minute);
     }
 
-    private void seed(String code, String roomId, Long totalWon) {
-        seed(code, roomId, totalWon, time(15, 0), time(11, 0), true);
+    private Long seed(String code, String roomId, Long totalWon) {
+        return seed(code, roomId, totalWon, time(15, 0), time(11, 0), true);
+    }
+
+    // 플랫폼에서 방이 다 팔린 후보. 지워진 후보와 함께 목록 뒤로 밀린다
+    private Long seedSoldOut(String code, String roomId, Long totalWon) {
+        return save(code, roomId, new RoomPrice(totalWon, null),
+                time(15, 0), time(11, 0), true, true);
     }
 
     private void seedWithoutPrice(String code, String roomId) {
-        save(code, roomId, null, time(15, 0), time(11, 0), true);
+        save(code, roomId, null, time(15, 0), time(11, 0), true, false);
     }
 
-    private void seed(String code, String roomId, Long totalWon,
+    private Long seed(String code, String roomId, Long totalWon,
                       LocalTime checkIn, LocalTime checkOut, boolean freeCancellation) {
-        save(code, roomId, new RoomPrice(totalWon, null), checkIn, checkOut, freeCancellation);
+        return save(code, roomId, new RoomPrice(totalWon, null),
+                checkIn, checkOut, freeCancellation, false);
     }
 
     // @CreatedDate 는 값을 지정할 수 없고 한 테스트 안의 여러 저장이 같은 순간에 몰릴 수 있어,
     // 등록 시각을 저장한 순서대로 벌려 둔다. 최신 등록순 검증이 여기에 걸려 있다
-    private void save(String code, String roomId, RoomPrice price,
-                      LocalTime checkIn, LocalTime checkOut, boolean freeCancellation) {
+    private Long save(String code, String roomId, RoomPrice price,
+                      LocalTime checkIn, LocalTime checkOut, boolean freeCancellation,
+                      boolean soldOut) {
         ParsedRoom room = new ParsedRoom(roomId, "방" + roomId, price,
                 new CheckInOut(text(checkIn), checkIn, text(checkOut), checkOut),
                 new CancellationPolicy(freeCancellation, null), null,
-                false, "https://img.example.com/room.jpg");
+                soldOut, "https://img.example.com/room.jpg");
         ParsedStay stay = new ParsedStay("스카이베이호텔 경포", "강원 강릉시 강문동 258-4",
                 "해변 도보 5분", 37.8038, 128.9082, "https://img.example.com/stay.jpg",
                 List.of("주차", "사우나"), List.of(room));
@@ -316,6 +355,7 @@ class CandidateListIntegrationTest extends IntegrationTestSupport {
 
         jdbcTemplate.update("update room_candidates set created_at = ? where id = ?",
                 LocalDateTime.of(2026, 9, 1, 0, 0).plusMinutes(saved.getId()), saved.getId());
+        return saved.getId();
     }
 
     private String text(LocalTime time) {

@@ -7,14 +7,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.softeer.golroom.board.domain.Board;
-import com.softeer.golroom.board.domain.BoardRepository;
-import com.softeer.golroom.infrastructure.candidate.CandidateService;
-import com.softeer.golroom.user.application.UserService;
+import com.softeer.golroom.candidate.infrastructure.FixturePageLoader;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
@@ -28,13 +26,15 @@ import tools.jackson.databind.ObjectMapper;
  * 검증했다. 여기서는 실제 원인 이벤트(참여·후보 등록·투표 시작·종료)가 알림을 만들어내는
  * 전체 파이프라인을 하나의 흐름으로 확인한다.
  * <p>
- * 골룸방 생성 → 참여자 참여(MEMBER_JOINED) → 후보 등록(CANDIDATE_ADDED, #23 이전이라
- * {@code CandidateService.create}를 직접 호출) → 투표 생성(VOTE_STARTED) → 투표 마감(VOTE_ENDED)
+ * 골룸방 생성 → 참여자 참여(MEMBER_JOINED) → 링크로 후보 등록(CANDIDATE_ADDED) →
+ * 투표 생성(VOTE_STARTED) → 투표 마감(VOTE_ENDED)
  * → 참여자 입장에서 미확인 개수·개별 읽음·전체 읽음까지.
  */
 @DisplayName("알림 전체 흐름 회귀 테스트")
+@Import(FixturePageLoader.Config.class)
 class NotificationLifecycleIntegrationTest extends IntegrationTestSupport {
 
+    private static final String YEOGI_URL = "https://www.yeogi.com/domestic-accommodations/49688";
     private static final String CREATE_BOARD_BODY = """
             {"name":"경주 먹방팟","startDate":"2026-09-10","endDate":"2026-09-12","headcount":4}
             """;
@@ -42,14 +42,6 @@ class NotificationLifecycleIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private ObjectMapper objectMapper;
 
-    @Autowired
-    private BoardRepository boardRepository;
-
-    @Autowired
-    private CandidateService candidateService;
-
-    @Autowired
-    private UserService userService;
 
     @Test
     @DisplayName("참여·후보 등록·투표 시작·종료마다 발생자를 제외한 참여자에게 알림이 쌓이고, 조회·읽음 처리가 그대로 이어진다")
@@ -65,11 +57,8 @@ class NotificationLifecycleIntegrationTest extends IntegrationTestSupport {
         assertUnreadCount(hostToken, 1);
         assertUnreadCount(guestToken, 0);
 
-        // 3. 후보 등록 (CandidateService.create 직접 호출, #23 컨트롤러 아직 없음)
-        //    등록자는 방장 → 방장 본인 제외, 참여자에게 CANDIDATE_ADDED 알림
-        Long boardId = boardRepository.findByCode(code).orElseThrow().getId();
-        Long hostUserId = userService.identify(hostToken).id();
-        candidateService.create(boardId, "라마다 앙코르 경주", 156000, "https://a", hostUserId);
+        // 3. 방장이 링크로 후보 등록 → 방장 본인 제외, 참여자에게 CANDIDATE_ADDED 알림
+        registerCandidate(code, hostToken);
 
         assertUnreadCount(hostToken, 1);
         assertUnreadCount(guestToken, 1);
@@ -147,6 +136,25 @@ class NotificationLifecycleIntegrationTest extends IntegrationTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nickname\":\"" + nickname + "\"}"))
                 .andExpect(status().isOk());
+    }
+
+    private void registerCandidate(String code, String token) throws Exception {
+        MvcResult preview = mockMvc.perform(post("/api/boards/{code}/candidates/preview", code)
+                        .param("me", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"" + YEOGI_URL + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String roomId = objectMapper.readTree(preview.getResponse().getContentAsString())
+                .get("rooms").get(0).get("externalRoomId").asText();
+
+        mockMvc.perform(post("/api/boards/{code}/candidates", code)
+                        .param("me", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["%s"]}
+                                """.formatted(YEOGI_URL, roomId)))
+                .andExpect(status().isCreated());
     }
 
     private String registerToken(String nickname) throws Exception {

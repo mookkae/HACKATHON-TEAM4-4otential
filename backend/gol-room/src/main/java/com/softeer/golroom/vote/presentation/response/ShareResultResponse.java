@@ -8,11 +8,11 @@ public record ShareResultResponse(
         Long voteId,
         Long boardId,
         LocalDateTime closedAt,
-        List<CandidateResponse> winners
+        List<CandidateTallyResponse> winners
 ) {
     public static ShareResultResponse from(ShareResult result) {
         return new ShareResultResponse(
                 result.voteId(), result.boardId(), result.closedAt(),
-                result.winners().stream().map(CandidateResponse::from).toList());
+                result.winners().stream().map(CandidateTallyResponse::from).toList());
     }
 }

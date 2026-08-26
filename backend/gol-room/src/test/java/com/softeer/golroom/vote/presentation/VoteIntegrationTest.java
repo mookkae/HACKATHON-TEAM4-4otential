@@ -5,10 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.softeer.golroom.board.domain.Board;
-import com.softeer.golroom.board.domain.BoardRepository;
-import com.softeer.golroom.infrastructure.candidate.Candidate;
-import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import java.time.LocalDate;
 import org.junit.jupiter.api.DisplayName;
@@ -52,10 +50,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private BoardRepository boardRepository;
-
-    @Autowired
-    private CandidateRepository candidateRepository;
+    private RoomCandidateRepository candidateRepository;
 
     @Test
     @DisplayName("시나리오 1 : 방장이 투표를 열고 참여자가 캐스팅한 뒤 마감하면 공유 코드로 비로그인 조회가 된다")
@@ -63,7 +58,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         // given : 방장이 방을 만들고 후보를 등록한다
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        Long candidateId = registerCandidate(code, "라마다 앙코르 경주", 156000, "https://a");
+        Long candidateId = registerCandidate(code, "1", "라마다 앙코르 경주", 156000L);
 
         // and : 참여자가 골룸방에 참여한다
         String guestToken = registerToken("게스트");
@@ -102,8 +97,10 @@ class VoteIntegrationTest extends IntegrationTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.voteId").value(voteId))
                 .andExpect(jsonPath("$.winners.length()").value(1))
-                .andExpect(jsonPath("$.winners[0].candidateId").value(candidateId))
-                .andExpect(jsonPath("$.winners[0].originalUrl").value("https://a"));
+                .andExpect(jsonPath("$.winners[0].candidate.id").value(candidateId))
+                // 결과 카드는 목록 카드와 같은 모양이라 숙소 이름과 링크가 그대로 실린다
+                .andExpect(jsonPath("$.winners[0].candidate.stayName").value("라마다 앙코르 경주"))
+                .andExpect(jsonPath("$.winners[0].candidate.linkUrl").isNotEmpty());
     }
 
     @Test
@@ -112,7 +109,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        registerCandidate(code, "라마다", 156000, "https://a");
+        registerCandidate(code, "1", "라마다", 156000L);
         String guestToken = registerToken("게스트");
         join(code, guestToken, "게스트");
 
@@ -128,7 +125,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        registerCandidate(code, "라마다", 156000, "https://a");
+        registerCandidate(code, "1", "라마다", 156000L);
         String guestToken = registerToken("게스트");
         join(code, guestToken, "게스트");
         Long voteId = openVote(code, hostToken);
@@ -145,7 +142,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        Long candidateId = registerCandidate(code, "라마다", 156000, "https://a");
+        Long candidateId = registerCandidate(code, "1", "라마다", 156000L);
         Long voteId = openVote(code, hostToken);
         String outsiderToken = registerToken("외부인");
 
@@ -176,7 +173,7 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        registerCandidate(code, "라마다", 156000, "https://a");
+        registerCandidate(code, "1", "라마다", 156000L);
         Long voteId = openVote(code, hostToken);
 
         // when & then
@@ -195,10 +192,9 @@ class VoteIntegrationTest extends IntegrationTestSupport {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("voteId").asLong();
     }
 
-    private Long registerCandidate(String code, String title, int price, String originalUrl) {
-        Board board = boardRepository.findByCode(code).orElseThrow();
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), title, price, originalUrl));
-        return candidate.getId();
+    private Long registerCandidate(String code, String externalRoomId, String stayName, Long totalWon) {
+        return candidateRepository.save(
+                CandidateFixture.candidate(code, externalRoomId, stayName, totalWon, 1L)).getId();
     }
 
     private String createBoard(String hostToken) throws Exception {

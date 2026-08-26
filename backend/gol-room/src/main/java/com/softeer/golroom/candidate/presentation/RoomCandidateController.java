@@ -46,7 +46,7 @@ public class RoomCandidateController {
                                                    @CurrentUser UserIdentity identity,
                                                    @Valid @RequestBody CandidatePreviewRequest request) {
         return ResponseEntity.ok(
-                PreviewResponse.from(candidateService.preview(code, identity.token(), request.url())));
+                PreviewResponse.from(candidateService.preview(code, identity.id(), request.url())));
     }
 
     @PostMapping
@@ -56,7 +56,7 @@ public class RoomCandidateController {
             @Valid @RequestBody CandidateRegisterRequest request) {
 
         List<CandidateResponse> created =
-                candidateService.registerFromLink(code, identity.token(), request.toCommand())
+                candidateService.registerFromLink(code, identity.id(), request.toCommand())
                         .stream().map(CandidateResponse::from).toList();
 
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
@@ -83,14 +83,14 @@ public class RoomCandidateController {
                 sort, freeCancellation, checkInBefore, checkOutAfter, page, size);
 
         return ResponseEntity.ok(
-                CandidatePageResponse.from(candidateService.list(code, identity.token(), query)));
+                CandidatePageResponse.from(candidateService.list(code, identity.id(), query)));
     }
 
     @DeleteMapping("/{candidateId}")
     public ResponseEntity<Void> remove(@PathVariable String code,
                                        @CurrentUser UserIdentity identity,
                                        @PathVariable Long candidateId) {
-        candidateService.remove(code, identity.token(), candidateId);
+        candidateService.remove(code, identity.id(), candidateId);
 
         return ResponseEntity.noContent().build();
     }

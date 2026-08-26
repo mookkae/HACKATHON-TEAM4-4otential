@@ -1,4 +1,4 @@
-package com.softeer.golroom.infrastructure.candidate;
+package com.softeer.golroom.candidate.domain.event;
 
 import com.softeer.golroom.common.domain.event.CauseEvent;
 import java.time.LocalDateTime;

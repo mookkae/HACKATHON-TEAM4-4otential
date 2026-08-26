@@ -45,7 +45,7 @@ class BoardEventPublishingTest extends IntegrationTestSupport {
         User newMember = userRepository.save(User.of("새참여자"));
 
         // when
-        boardService.join(board.getCode(), newMember.getToken(), "닉네임");
+        boardService.join(board.getCode(), newMember.getId(), "닉네임");
 
         // then
         assertThat(events.stream(MemberJoined.class)).hasSize(1);
@@ -65,10 +65,10 @@ class BoardEventPublishingTest extends IntegrationTestSupport {
         Board board = board(owner);
         boardMemberRepository.save(BoardMember.of(board, owner, "방장닉네임"));
         User member = userRepository.save(User.of("참여자"));
-        boardService.join(board.getCode(), member.getToken(), "원래닉네임");
+        boardService.join(board.getCode(), member.getId(), "원래닉네임");
 
         // when
-        boardService.join(board.getCode(), member.getToken(), "바뀐닉네임");
+        boardService.join(board.getCode(), member.getId(), "바뀐닉네임");
 
         // then
         // 최초 join(신규 저장) 때 발행된 1건만 있고, 재참여(rename)로는 추가 발행이 없다

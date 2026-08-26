@@ -25,6 +25,12 @@ public class UserService {
         return UserIdentity.from(getByToken(token));
     }
 
+    // 토큰은 표현 계층에서 한 번만 푼다. 그 아래로는 userId 만 흐르고, 엔티티는 여기로 얻는다
+    public User getById(Long id) {
+        return userRepository.findById(id)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.UNIDENTIFIED));
+    }
+
     public User getByToken(String token) {
         return userRepository.findByToken(token)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.UNIDENTIFIED));

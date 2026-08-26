@@ -13,6 +13,12 @@ public enum CandidateSort {
 
     // 정렬 키가 같은 후보가 있으면 페이지마다 순서가 달라져 넘길 때 한 장이 빠지고 다른 한 장이 두 번 나온다.
     // id 를 마지막 키로 붙여 순서를 고정한다
+
+    // 지워진 후보와 매진된 후보도 목록에 흐리게 남는다(#39). 어떤 정렬을 골라도 고를 수 없는 카드가
+    // 앞에 오지 않도록 1순위 키로 못박는다. 지워진 것이 매진보다 더 뒤다 — availability() 와 같은 우선순위다
+    private static final Sort DIMMED_LAST =
+            Sort.by(Sort.Order.asc("deleted"), Sort.Order.asc("soldOut"));
+
     private final Sort sort;
 
     CandidateSort(Sort sort) {
@@ -20,6 +26,6 @@ public enum CandidateSort {
     }
 
     public Sort sort() {
-        return sort;
+        return DIMMED_LAST.and(sort);
     }
 }

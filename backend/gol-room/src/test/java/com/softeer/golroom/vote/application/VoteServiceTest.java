@@ -11,8 +11,10 @@ import com.softeer.golroom.board.domain.InviteCode;
 import com.softeer.golroom.board.domain.TravelPeriod;
 import com.softeer.golroom.board.exception.BoardErrorCode;
 import com.softeer.golroom.common.exception.BusinessException;
-import com.softeer.golroom.infrastructure.candidate.Candidate;
-import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
+import com.softeer.golroom.candidate.domain.CandidateAvailability;
+import com.softeer.golroom.candidate.domain.RoomCandidate;
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import com.softeer.golroom.user.domain.User;
 import com.softeer.golroom.user.domain.UserRepository;
@@ -44,7 +46,7 @@ class VoteServiceTest extends IntegrationTestSupport {
     private BoardMemberRepository boardMemberRepository;
 
     @Autowired
-    private CandidateRepository candidateRepository;
+    private RoomCandidateRepository candidateRepository;
 
     @Autowired
     private VoteRepository voteRepository;
@@ -60,7 +62,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User guest = userRepository.save(User.of("게스트"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, guest, "게스트"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
 
         // when & then
         assertThatThrownBy(() -> voteService.create(board.getCode(), guest.getId()))
@@ -74,6 +77,7 @@ class VoteServiceTest extends IntegrationTestSupport {
         // given
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
+        boardMemberRepository.save(BoardMember.of(board, host, "방장"));
 
         // when & then
         assertThatThrownBy(() -> voteService.create(board.getCode(), host.getId()))
@@ -88,7 +92,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         voteService.create(board.getCode(), host.getId());
 
         // when & then
@@ -104,7 +109,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.close(opened.voteId(), host.getId());
 
@@ -125,7 +131,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
         boardMemberRepository.save(BoardMember.of(board, guest, "게스트"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when & then
@@ -145,7 +152,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
         boardMemberRepository.save(BoardMember.of(board, guest1, "게스트1"));
         boardMemberRepository.save(BoardMember.of(board, guest2, "게스트2"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when
@@ -171,8 +179,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
         boardMemberRepository.save(BoardMember.of(board, guest, "방닉네임"));
-        Candidate candidate = candidateRepository.save(
-                Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // and : 캐스팅 기능은 Task 4 대상이라 픽스처로 표를 직접 쌓아둔다
@@ -195,8 +203,10 @@ class VoteServiceTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        Candidate candidateA = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
-        Candidate candidateB = candidateRepository.save(Candidate.of(board.getId(), "오션뷰", 184000, "https://b"));
+        RoomCandidate candidateA = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
+        RoomCandidate candidateB = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "2", "오션뷰", 184000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when
@@ -215,7 +225,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.cast(opened.voteId(), candidate.getId(), host.getId());
 
@@ -233,7 +244,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User outsider = userRepository.save(User.of("외부인"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when & then
@@ -257,7 +269,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         boardMemberRepository.save(BoardMember.of(board, guest2, "게스트2"));
         boardMemberRepository.save(BoardMember.of(board, guest3, "게스트3"));
         boardMemberRepository.save(BoardMember.of(board, guest4, "게스트4"));
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when
@@ -280,8 +293,10 @@ class VoteServiceTest extends IntegrationTestSupport {
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
         boardMemberRepository.save(BoardMember.of(board, guest, "게스트"));
-        Candidate candidateA = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
-        Candidate candidateB = candidateRepository.save(Candidate.of(board.getId(), "오션뷰", 184000, "https://b"));
+        RoomCandidate candidateA = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
+        RoomCandidate candidateB = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "2", "오션뷰", 184000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.cast(opened.voteId(), candidateA.getId(), host.getId());
         voteService.cast(opened.voteId(), candidateB.getId(), guest.getId());
@@ -292,25 +307,26 @@ class VoteServiceTest extends IntegrationTestSupport {
         // then
         assertThat(closed.winners()).hasSize(2);
         assertThat(closed.winners())
-                .extracting(tally -> tally.candidateId())
+                .extracting(tally -> tally.card().id())
                 .containsExactlyInAnyOrder(candidateA.getId(), candidateB.getId());
     }
 
-    @DisplayName("비활성화된 후보는 기존 표는 유지하지만 새 투표는 받지 않는다")
+    @DisplayName("지워진 후보는 기존 표는 유지하지만 새 투표는 받지 않는다")
     @Test
-    void deactivatedCandidateKeepsExistingVotesButRejectsNewOnes() {
+    void deletedCandidateKeepsExistingVotesButRejectsNewOnes() {
         // given
         User host = userRepository.save(User.of("방장"));
         User guest = userRepository.save(User.of("게스트"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
         boardMemberRepository.save(BoardMember.of(board, guest, "게스트"));
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.cast(opened.voteId(), candidate.getId(), host.getId());
 
-        // when : 후보가 투표 진행 중 비활성화된다
-        candidate.deactivate();
+        // when : 후보가 지워진다 (지우기 API 는 투표 중을 막으므로 도메인에서 직접 바꾼다)
+        candidate.remove(host.getId(), board.getOwner().getId());
         candidateRepository.save(candidate);
 
         // then : 이미 쌓인 표는 결과에 남는다
@@ -324,6 +340,29 @@ class VoteServiceTest extends IntegrationTestSupport {
                 .hasMessage(VoteErrorCode.CANDIDATE_NOT_FOUND.message());
     }
 
+    // 매진 표시는 후보를 등록한 시점에 읽어 둔 값이라 지금은 다시 열렸을 수 있다.
+    // 오래된 값으로 표를 막으면 실제로는 예약 가능한 방을 우리가 잠근다
+    @DisplayName("매진된 후보에도 표를 던질 수 있다")
+    @Test
+    void soldOutCandidateStillAcceptsVotes() {
+        // given
+        User host = userRepository.save(User.of("방장"));
+        Board board = board(host);
+        boardMemberRepository.save(BoardMember.of(board, host, "방장"));
+        RoomCandidate soldOut = candidateRepository.save(
+                CandidateFixture.soldOut(board.getCode(), "1", "라마다", 156_000L, host.getId()));
+        VoteResult opened = voteService.create(board.getCode(), host.getId());
+
+        // when
+        VoteResult result = voteService.cast(opened.voteId(), soldOut.getId(), host.getId());
+
+        // then
+        assertThat(result.candidates()).hasSize(1);
+        assertThat(result.candidates().get(0).voteCount()).isEqualTo(1);
+        assertThat(result.candidates().get(0).card().availability())
+                .isEqualTo(CandidateAvailability.SOLD_OUT);
+    }
+
     @DisplayName("마감된 투표에는 투표할 수 없다")
     @Test
     void cannotCastAfterClose() {
@@ -331,7 +370,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
         voteService.close(opened.voteId(), host.getId());
 
@@ -349,7 +389,8 @@ class VoteServiceTest extends IntegrationTestSupport {
         User outsider = userRepository.save(User.of("외부인"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방장"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when & then

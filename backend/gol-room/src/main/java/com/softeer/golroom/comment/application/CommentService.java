@@ -1,23 +1,17 @@
 package com.softeer.golroom.comment.application;
 
-import com.softeer.golroom.board.domain.Board;
+import com.softeer.golroom.board.application.BoardService;
 import com.softeer.golroom.board.domain.BoardMember;
 import com.softeer.golroom.board.domain.BoardMemberRepository;
-import com.softeer.golroom.board.domain.BoardRepository;
-import com.softeer.golroom.board.exception.BoardErrorCode;
 import com.softeer.golroom.comment.application.dto.CommentInfo;
-import com.softeer.golroom.comment.domain.CandidateCommentCount;
 import com.softeer.golroom.comment.domain.Comment;
 import com.softeer.golroom.comment.domain.CommentRepository;
 import com.softeer.golroom.comment.exception.CommentErrorCode;
 import com.softeer.golroom.common.exception.BusinessException;
-import com.softeer.golroom.infrastructure.candidate.CandidateService;
+import com.softeer.golroom.candidate.application.CandidateQueryService;
 import com.softeer.golroom.user.application.UserService;
 import com.softeer.golroom.user.domain.User;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,23 +22,34 @@ import org.springframework.transaction.annotation.Transactional;
 public class CommentService {
 
     private final CommentRepository commentRepository;
-    private final BoardRepository boardRepository;
+    private final BoardService boardService;
+    // 작성자를 참여에 붙여야 방마다 다른 닉네임이 남는다
     private final BoardMemberRepository boardMemberRepository;
     private final UserService userService;
-
-    // #23 이 후보 도메인을 완성하면 교체될 임시 구현이다. 그때 이 의존만 바꾸면 된다
-    private final CandidateService candidateService;
+    private final CandidateQueryService candidateQueryService;
 
     @Transactional
-    public CommentInfo create(String code, String userToken, Long candidateId, String content) {
-        BoardMember writer = memberOf(code, userToken, candidateId);
+    public CommentInfo create(String code, Long userId, Long candidateId, String content) {
+        BoardMember writer = writerOf(code, userId);
+
+        // 지워진 후보는 화면에 흐리게 남아 입력창이 없지만, 서버도 같은 규칙을 정해 둔다
+        if (!candidateQueryService.isLive(code, candidateId)) {
+            throw new BusinessException(candidateQueryService.exists(code, candidateId)
+                    ? CommentErrorCode.CANDIDATE_DELETED
+                    : CommentErrorCode.CANDIDATE_NOT_FOUND);
+        }
 
         return CommentInfo.from(
                 commentRepository.save(Comment.of(writer, candidateId, content)));
     }
 
-    public List<CommentInfo> findByCandidate(String code, String userToken, Long candidateId) {
-        memberOf(code, userToken, candidateId);
+    // 지워진 후보에 달린 코멘트도 그대로 읽힌다. 그래서 조회는 후보가 있는지만 본다
+    public List<CommentInfo> findByCandidate(String code, Long userId, Long candidateId) {
+        boardService.findAsMember(code, userId);
+
+        if (!candidateQueryService.exists(code, candidateId)) {
+            throw new BusinessException(CommentErrorCode.CANDIDATE_NOT_FOUND);
+        }
 
         return commentRepository.findAllByCandidateIdOrderByIdAsc(candidateId).stream()
                 .map(CommentInfo::from)
@@ -52,48 +57,33 @@ public class CommentService {
     }
 
     @Transactional
-    public CommentInfo update(Long commentId, String userToken, String content) {
-        Comment comment = writableComment(commentId, userToken);
+    public CommentInfo update(Long commentId, Long userId, String content) {
+        Comment comment = writableComment(commentId, userId);
         comment.updateContent(content);
 
         return CommentInfo.from(comment);
     }
 
     @Transactional
-    public void delete(Long commentId, String userToken) {
-        commentRepository.delete(writableComment(commentId, userToken));
+    public void delete(Long commentId, Long userId) {
+        commentRepository.delete(writableComment(commentId, userId));
     }
 
-    // 후보 목록을 조립하는 쪽에서 카드마다 붙일 코멘트 수를 한 번에 가져간다
-    public Map<Long, Long> countsByCandidateIds(Collection<Long> candidateIds) {
-        if (candidateIds.isEmpty()) {
-            return Map.of();
-        }
-        return commentRepository.countGroupedByCandidateId(candidateIds).stream()
-                .collect(Collectors.toMap(
-                        CandidateCommentCount::candidateId, CandidateCommentCount::count));
+    // 참여자 판정은 BoardService 한 곳에서 한다(#38). 판정이 끝난 뒤라 여기서 참여를 못 찾으면
+    // 사용자 요청이 잘못된 게 아니라 불변조건이 깨진 것이므로 unchecked exception 으로 알린다
+    private BoardMember writerOf(String code, Long userId) {
+        boardService.findAsMember(code, userId);
+
+        return boardMemberRepository.findByBoard_CodeAndUser_Id(code, userId)
+                .orElseThrow(() -> new IllegalStateException(
+                        "BoardMember not found for board=" + code + ", user=" + userId));
     }
 
-    // 마감된 후보에도 코멘트는 남아야 하므로 후보가 살아 있는지는 보지 않고 소속만 본다
-    private BoardMember memberOf(String code, String userToken, Long candidateId) {
-        Board board = boardRepository.findByCode(code)
-                .orElseThrow(() -> new BusinessException(BoardErrorCode.BOARD_NOT_FOUND));
-        User user = userService.getByToken(userToken);
-
-        BoardMember member = boardMemberRepository.findByBoardAndUser(board, user)
-                .orElseThrow(() -> new BusinessException(BoardErrorCode.NOT_A_MEMBER));
-
-        candidateService.getCandidate(board.getId(), candidateId)
-                .orElseThrow(() -> new BusinessException(CommentErrorCode.CANDIDATE_NOT_FOUND));
-
-        return member;
-    }
-
-    private Comment writableComment(Long commentId, String userToken) {
+    private Comment writableComment(Long commentId, Long userId) {
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new BusinessException(CommentErrorCode.COMMENT_NOT_FOUND));
 
-        if (!comment.isWrittenBy(userService.getByToken(userToken))) {
+        if (!comment.isWrittenBy(userService.getById(userId))) {
             throw new BusinessException(CommentErrorCode.COMMENT_FORBIDDEN);
         }
         return comment;

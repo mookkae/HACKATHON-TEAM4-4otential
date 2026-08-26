@@ -1,7 +1,7 @@
 package com.softeer.golroom.notification.application;
 
 import com.softeer.golroom.board.domain.event.MemberJoined;
-import com.softeer.golroom.infrastructure.candidate.CandidateAdded;
+import com.softeer.golroom.candidate.domain.event.CandidateAdded;
 import com.softeer.golroom.vote.domain.event.VoteEnded;
 import com.softeer.golroom.vote.domain.event.VoteStarted;
 import lombok.RequiredArgsConstructor;

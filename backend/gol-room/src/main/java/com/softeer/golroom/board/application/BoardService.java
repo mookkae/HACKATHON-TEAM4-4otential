@@ -37,8 +37,8 @@ public class BoardService {
     private final Clock clock;
 
     @Transactional
-    public BoardInfo create(String userToken, BoardCreateCommand command) {
-        User owner = userService.getByToken(userToken);
+    public BoardInfo create(Long userId, BoardCreateCommand command) {
+        User owner = userService.getById(userId);
 
         Board board = boardRepository.save(Board.of(
                 issueCode(), command.name(),
@@ -57,9 +57,9 @@ public class BoardService {
     // 초대 링크를 두 번 눌러도 실패로 끝나지 않는다
     // 이미 참여한 사람은 인원 상한을 다시 세지 않는다. 자기 자리를 자기가 막게 된다
     @Transactional
-    public BoardInfo join(String code, String userToken, String nickname) {
+    public BoardInfo join(String code, Long userId, String nickname) {
         Board board = findByCode(code);
-        User user = userService.getByToken(userToken);
+        User user = userService.getById(userId);
         String resolved = nickname == null || nickname.isBlank() ? user.getNickname() : nickname;
 
         Optional<BoardMember> joined = boardMemberRepository.findByBoardAndUser(board, user);
@@ -96,43 +96,42 @@ public class BoardService {
 
     // 후보 등록·삭제도 참여자만 할 수 있어 같은 검사가 candidate 도메인에서 다시 필요하다.
     // BoardMember 를 밖으로 내보내지 않고 여기서 판정한 뒤 BoardInfo 만 돌려준다
-    public BoardInfo findAsMember(String code, String userToken) {
-        return memberView(findByCode(code), userToken);
+    public BoardInfo findAsMember(String code, Long userId) {
+        return memberView(findByCode(code), userId);
     }
 
     // 여행이 끝난 방은 조회만 된다. 지난 날짜로 숙소 조회 URL 을 만들면 플랫폼이 오류 대신
     // 그럴듯한 가격을 돌려주기 때문에, 외부를 다시 읽는 경로는 여기서 먼저 막는다
-    public BoardInfo findOngoingAsMember(String code, String userToken) {
+    public BoardInfo findOngoingAsMember(String code, Long userId) {
         Board board = findByCode(code);
         // 참여자 검사가 먼저다. 참여하지 않은 사람에게 방의 일정 상태까지 알려주지 않는다
-        BoardInfo info = memberView(board, userToken);
+        BoardInfo info = memberView(board, userId);
 
         board.ensureOngoingOn(LocalDate.now(clock));
         return info;
     }
 
-    private BoardInfo memberView(Board board, String userToken) {
-        User user = userService.getByToken(userToken);
+    private BoardInfo memberView(Board board, Long userId) {
         BoardInfo info = info(board);
 
-        if (!info.hasMember(user.getId())) {
+        if (!info.hasMember(userId)) {
             throw new BusinessException(BoardErrorCode.NOT_A_MEMBER);
         }
         return info;
     }
 
     @Transactional
-    public BoardInfo changePaymentMethods(String code, String userToken,
+    public BoardInfo changePaymentMethods(String code, Long userId,
                                           Collection<PaymentMethod> methods) {
-        findAsMember(code, userToken);
+        findAsMember(code, userId);
         Board board = findByCode(code);
 
         board.changePaymentMethods(methods);
         return info(board);
     }
 
-    public List<BoardSummaryInfo> joinedBy(String userToken) {
-        User user = userService.getByToken(userToken);
+    public List<BoardSummaryInfo> joinedBy(Long userId) {
+        User user = userService.getById(userId);
 
         return boardMemberRepository.findAllByUserOrderByIdDesc(user).stream()
                 .map(BoardMember::getBoard)

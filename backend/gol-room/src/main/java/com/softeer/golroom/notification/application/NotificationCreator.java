@@ -6,7 +6,7 @@ import com.softeer.golroom.board.domain.BoardMemberRepository;
 import com.softeer.golroom.board.domain.BoardRepository;
 import com.softeer.golroom.board.domain.event.MemberJoined;
 import com.softeer.golroom.common.domain.event.CauseEvent;
-import com.softeer.golroom.infrastructure.candidate.CandidateAdded;
+import com.softeer.golroom.candidate.domain.event.CandidateAdded;
 import com.softeer.golroom.notification.domain.Notification;
 import com.softeer.golroom.notification.domain.NotificationRepository;
 import com.softeer.golroom.notification.domain.NotificationType;

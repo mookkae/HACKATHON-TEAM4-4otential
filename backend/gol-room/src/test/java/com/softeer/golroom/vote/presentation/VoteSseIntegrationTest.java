@@ -6,10 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.softeer.golroom.board.domain.Board;
-import com.softeer.golroom.board.domain.BoardRepository;
-import com.softeer.golroom.infrastructure.candidate.Candidate;
-import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import com.softeer.golroom.vote.presentation.response.VoteResponse;
 import java.time.LocalDate;
@@ -35,10 +33,7 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private BoardRepository boardRepository;
-
-    @Autowired
-    private CandidateRepository candidateRepository;
+    private RoomCandidateRepository candidateRepository;
 
     @DisplayName("구독 중 캐스팅이 커밋되면 갱신된 스냅샷을 수신한다")
     @Test
@@ -46,7 +41,7 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        Long candidateId = registerCandidate(code, "라마다 앙코르 경주", 156000, "https://a");
+        Long candidateId = registerCandidate(code, "1", "라마다 앙코르 경주", 156000L);
         String guestToken = registerToken("게스트");
         join(code, guestToken, "게스트");
         Long voteId = openVote(code, hostToken);
@@ -77,7 +72,7 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        Long candidateId = registerCandidate(code, "라마다 앙코르 경주", 156000, "https://a");
+        Long candidateId = registerCandidate(code, "1", "라마다 앙코르 경주", 156000L);
         Long voteId = openVote(code, hostToken);
 
         mockMvc.perform(post("/api/votes/{voteId}/casts", voteId)
@@ -102,7 +97,7 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
         assertThat(snapshot.status().name()).isEqualTo("CLOSED");
         assertThat(snapshot.shareCode()).isNotBlank();
         assertThat(snapshot.winners()).hasSize(1);
-        assertThat(snapshot.winners().get(0).candidateId()).isEqualTo(candidateId);
+        assertThat(snapshot.winners().get(0).candidate().id()).isEqualTo(candidateId);
     }
 
     @DisplayName("골룸방 참여자가 아니면 SSE 구독을 할 수 없다")
@@ -111,7 +106,7 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
         // given
         String hostToken = registerToken("방장");
         String code = createBoard(hostToken);
-        registerCandidate(code, "라마다", 156000, "https://a");
+        registerCandidate(code, "1", "라마다", 156000L);
         Long voteId = openVote(code, hostToken);
         String outsiderToken = registerToken("외부인");
 
@@ -144,10 +139,9 @@ class VoteSseIntegrationTest extends IntegrationTestSupport {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("voteId").asLong();
     }
 
-    private Long registerCandidate(String code, String title, int price, String originalUrl) {
-        Board board = boardRepository.findByCode(code).orElseThrow();
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), title, price, originalUrl));
-        return candidate.getId();
+    private Long registerCandidate(String code, String externalRoomId, String stayName, Long totalWon) {
+        return candidateRepository.save(
+                CandidateFixture.candidate(code, externalRoomId, stayName, totalWon, 1L)).getId();
     }
 
     private String createBoard(String hostToken) throws Exception {

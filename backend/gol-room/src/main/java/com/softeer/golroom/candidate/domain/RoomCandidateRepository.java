@@ -1,6 +1,9 @@
 package com.softeer.golroom.candidate.domain;
 
 import java.time.LocalTime;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,8 +12,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface RoomCandidateRepository extends JpaRepository<RoomCandidate, Long> {
 
-    boolean existsByBoardCodeAndPlatformAndExternalRoomId(
+    Optional<RoomCandidate> findByBoardCodeAndPlatformAndExternalRoomId(
             String boardCode, Platform platform, String externalRoomId);
+
+    // 다른 골룸방의 후보 id 를 넣어 남의 카드를 건드리지 못하도록 boardCode 로 한 번 더 거른다
+    Optional<RoomCandidate> findByIdAndBoardCode(Long id, String boardCode);
+
+    boolean existsByBoardCodeAndDeletedFalse(String boardCode);
+
+    List<RoomCandidate> findAllByBoardCodeAndDeletedFalse(String boardCode);
+
+    List<RoomCandidate> findAllByBoardCodeAndIdIn(String boardCode, Collection<Long> ids);
 
     // 조건을 넘기지 않으면 그 조건은 없는 것으로 본다. 조합마다 메서드를 두면 여덟 개가 된다.
     //

@@ -6,10 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.softeer.golroom.board.domain.Board;
-import com.softeer.golroom.board.domain.BoardRepository;
-import com.softeer.golroom.infrastructure.candidate.Candidate;
-import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import java.util.List;
 import java.time.LocalDate;
@@ -46,10 +44,7 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private BoardRepository boardRepository;
-
-    @Autowired
-    private CandidateRepository candidateRepository;
+    private RoomCandidateRepository candidateRepository;
 
     @Test
     @DisplayName("골룸방 개설부터 동률 마감, 공유 조회, 재투표까지 정상 흐름이 끊김 없이 이어진다")
@@ -64,9 +59,9 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
         join(code, guest1Token, "참여자1");
         join(code, guest2Token, "참여자2");
 
-        // 3. 후보 등록 (테스트 픽스처로 직접 저장, #23 아직 없음)
-        Long candidateAId = registerCandidate(code, "라마다 앙코르 경주", 156000, "https://a");
-        Long candidateBId = registerCandidate(code, "경주 힐튼", 172000, "https://b");
+        // 3. 후보 등록 (링크를 읽는 과정은 LinkCandidateIntegrationTest 가 맡는다)
+        Long candidateAId = registerCandidate(code, "1", "라마다 앙코르 경주", 156_000L);
+        Long candidateBId = registerCandidate(code, "2", "경주 힐튼", 172_000L);
 
         // 4. 방장이 투표 생성
         MvcResult created = mockMvc.perform(post("/api/boards/{code}/votes", code)
@@ -104,11 +99,11 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
         JsonNode closedBody = objectMapper.readTree(closed.getResponse().getContentAsString());
         String shareCode = closedBody.get("shareCode").asText();
         List<Long> winnerIds = List.of(
-                closedBody.get("winners").get(0).get("candidateId").asLong(),
-                closedBody.get("winners").get(1).get("candidateId").asLong());
+                closedBody.get("winners").get(0).get("candidate").get("id").asLong(),
+                closedBody.get("winners").get(1).get("candidate").get("id").asLong());
         assertThat(winnerIds).containsExactlyInAnyOrder(candidateAId, candidateBId);
 
-        // 7. 공유 코드로 비로그인 조회 → 원본 링크(originalUrl) 포함 확인
+        // 7. 공유 코드로 비로그인 조회 → 숙소 링크 포함 확인
         MvcResult shared = mockMvc.perform(get("/api/votes/share/{shareCode}", shareCode))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.voteId").value(firstVoteId))
@@ -116,10 +111,10 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
                 .andReturn();
 
         JsonNode sharedBody = objectMapper.readTree(shared.getResponse().getContentAsString());
-        List<String> originalUrls = List.of(
-                sharedBody.get("winners").get(0).get("originalUrl").asText(),
-                sharedBody.get("winners").get(1).get("originalUrl").asText());
-        assertThat(originalUrls).containsExactlyInAnyOrder("https://a", "https://b");
+        List<String> stayNames = List.of(
+                sharedBody.get("winners").get(0).get("candidate").get("stayName").asText(),
+                sharedBody.get("winners").get(1).get("candidate").get("stayName").asText());
+        assertThat(stayNames).containsExactlyInAnyOrder("라마다 앙코르 경주", "경주 힐튼");
 
         // 8. 같은 골룸방에서 재투표(새 Vote) 생성 성공
         MvcResult reopened = mockMvc.perform(post("/api/boards/{code}/votes", code)
@@ -135,10 +130,9 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get(field).asLong();
     }
 
-    private Long registerCandidate(String code, String title, int price, String originalUrl) {
-        Board board = boardRepository.findByCode(code).orElseThrow();
-        Candidate candidate = candidateRepository.save(Candidate.of(board.getId(), title, price, originalUrl));
-        return candidate.getId();
+    private Long registerCandidate(String code, String externalRoomId, String stayName, Long totalWon) {
+        return candidateRepository.save(
+                CandidateFixture.candidate(code, externalRoomId, stayName, totalWon, 1L)).getId();
     }
 
     private String createBoard(String hostToken) throws Exception {

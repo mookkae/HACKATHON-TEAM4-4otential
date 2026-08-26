@@ -1,6 +1,7 @@
 package com.softeer.golroom.candidate.application.dto;
 
 import com.softeer.golroom.board.application.dto.BoardInfo;
+import com.softeer.golroom.candidate.domain.CandidateAvailability;
 import com.softeer.golroom.candidate.domain.Platform;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import java.time.LocalDateTime;
@@ -30,6 +31,8 @@ public record CandidateInfo(
         List<String> amenities,
         String benefit,
         boolean soldOut,
+        boolean deleted,
+        CandidateAvailability availability,
         RegistrantInfo registrant,
         LocalDateTime registeredAt,
         long commentCount
@@ -66,6 +69,8 @@ public record CandidateInfo(
                 candidate.getAmenities(),
                 candidate.getBenefit(),
                 candidate.isSoldOut(),
+                candidate.isDeleted(),
+                candidate.availability(),
                 new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
                 candidate.getCreatedAt(),
                 commentCount);

@@ -43,7 +43,7 @@ import tools.jackson.databind.ObjectMapper;
  * 아고다 링크는 400 이고 지원하지 않는 링크임을 알린다
  * <p>
  * 6. 삭제
- * 올린 사람이 지우면 목록에서 빠진다
+ * 올린 사람이 지우면 목록에 흐리게 남는다
  * <p>
  * 7. 삭제 권한
  * 올린 사람도 방장도 아니면 지울 수 없다
@@ -65,6 +65,12 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 13. 여행이 끝난 방
  * 체크아웃이 지나면 후보를 새로 올리거나 지울 수 없고 목록만 남는다
+ * <p>
+ * 14. 되살리기
+ * 지운 숙소를 다시 올리면 새 카드가 아니라 그 카드가 되살아난다
+ * <p>
+ * 15. 투표 중 삭제
+ * 투표가 진행 중이면 후보를 지울 수 없다
  */
 @DisplayName("링크 후보 등록 통합 테스트")
 @Import({FixturePageLoader.Config.class, MutableClock.Config.class})
@@ -211,7 +217,7 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("시나리오 6 : 올린 사람이 지우면 목록에서 빠진다")
+    @DisplayName("시나리오 6 : 올린 사람이 지우면 목록에 흐리게 남는다")
     void scenario6_RemoveByRegistrant() throws Exception {
         // given
         Cookie owner = register("김골룸");
@@ -223,9 +229,10 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                         .cookie(owner))
                 .andExpect(status().isNoContent());
 
-        // then
+        // then : 지워도 행은 남는다. 표와 코멘트가 그 행을 가리키고 있고, 화면은 흐린 카드로 그린다
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
-                .andExpect(jsonPath("$.candidates.length()").value(0));
+                .andExpect(jsonPath("$.candidates.length()").value(1))
+                .andExpect(jsonPath("$.candidates[0].availability").value("DELETED"));
     }
 
     // 방장이 아닌 참여자 둘 중 한 명이 올리고 다른 한 명이 지우려 한다
@@ -288,6 +295,54 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
         // then
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
                 .andExpect(jsonPath("$.candidates.length()").value(1));
+    }
+
+    // 지워진 카드가 목록에 흐리게 남아 있으므로, 같은 방을 다시 올리는 것은
+    // 새 카드를 만드는 게 아니라 그 카드를 되살리는 일이다
+    @Test
+    @DisplayName("시나리오 14 : 지워진 후보를 다시 올리면 같은 카드가 되살아난다")
+    void scenario14_RestoresDeletedCandidate() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        long candidateId = registerFirstRoom(owner, code);
+
+        mockMvc.perform(delete("/api/boards/" + code + "/candidates/" + candidateId).cookie(owner))
+                .andExpect(status().isNoContent());
+
+        // when : 지웠던 방을 그대로 다시 올린다
+        mockMvc.perform(post("/api/boards/" + code + "/candidates")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["%s"]}
+                                """.formatted(YEOGI_URL, previewRoomIds(owner, code).getFirst())))
+                .andExpect(status().isCreated())
+                // then : 새 카드가 아니라 같은 id 가 돌아온다
+                .andExpect(jsonPath("$[0].id").value(candidateId))
+                .andExpect(jsonPath("$[0].availability").value("AVAILABLE"));
+
+        // then : 카드는 여전히 한 장이다
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    // 투표 중에 후보가 사라지면 이미 던진 표가 갈 곳을 잃는다.
+    // 화면에는 투표 중 삭제 버튼이 없지만 홈으로 돌아가면 지울 수 있어 서버가 막는다
+    @Test
+    @DisplayName("시나리오 15 : 투표가 진행 중이면 후보를 지울 수 없다")
+    void scenario15_LocksCandidateWhileVoteOpen() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        long candidateId = registerFirstRoom(owner, code);
+        mockMvc.perform(post("/api/boards/" + code + "/votes").cookie(owner))
+                .andExpect(status().isCreated());
+
+        // when & then
+        mockMvc.perform(delete("/api/boards/" + code + "/candidates/" + candidateId).cookie(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CANDIDATE_LOCKED_BY_VOTE"));
     }
 
     private long registerFirstRoom(Cookie cookie, String code) throws Exception {

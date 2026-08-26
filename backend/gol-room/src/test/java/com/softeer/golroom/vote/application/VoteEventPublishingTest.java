@@ -8,8 +8,8 @@ import com.softeer.golroom.board.domain.BoardMemberRepository;
 import com.softeer.golroom.board.domain.BoardRepository;
 import com.softeer.golroom.board.domain.InviteCode;
 import com.softeer.golroom.board.domain.TravelPeriod;
-import com.softeer.golroom.infrastructure.candidate.Candidate;
-import com.softeer.golroom.infrastructure.candidate.CandidateRepository;
+import com.softeer.golroom.candidate.domain.RoomCandidateRepository;
+import com.softeer.golroom.support.CandidateFixture;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import com.softeer.golroom.user.domain.User;
 import com.softeer.golroom.user.domain.UserRepository;
@@ -40,7 +40,7 @@ class VoteEventPublishingTest extends IntegrationTestSupport {
     private BoardMemberRepository boardMemberRepository;
 
     @Autowired
-    private CandidateRepository candidateRepository;
+    private RoomCandidateRepository candidateRepository;
 
     @DisplayName("투표를 생성하면 VoteStarted 이벤트가 발행된다")
     @Test
@@ -49,7 +49,8 @@ class VoteEventPublishingTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방닉네임"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
 
         // when
         VoteResult opened = voteService.create(board.getCode(), host.getId());
@@ -72,7 +73,8 @@ class VoteEventPublishingTest extends IntegrationTestSupport {
         User host = userRepository.save(User.of("방장"));
         Board board = board(host);
         boardMemberRepository.save(BoardMember.of(board, host, "방닉네임"));
-        candidateRepository.save(Candidate.of(board.getId(), "라마다", 156000, "https://a"));
+        candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
         VoteResult opened = voteService.create(board.getCode(), host.getId());
 
         // when

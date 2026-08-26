@@ -26,7 +26,7 @@ public class BoardController {
     @PostMapping
     public ResponseEntity<BoardResponse> create(@CurrentUser UserIdentity identity,
                                                 @Valid @RequestBody BoardCreateRequest request) {
-        BoardInfo info = boardService.create(identity.token(), request.toCommand());
+        BoardInfo info = boardService.create(identity.id(), request.toCommand());
 
         return ResponseEntity.created(URI.create("/api/boards/" + info.code()))
                 .body(BoardResponse.from(info));
@@ -35,7 +35,7 @@ public class BoardController {
     // 조회 주체는 인증 정보에서 나오므로 경로에 사용자를 넣지 않는다
     @GetMapping
     public ResponseEntity<List<BoardSummaryResponse>> joined(@CurrentUser UserIdentity identity) {
-        return ResponseEntity.ok(boardService.joinedBy(identity.token()).stream()
+        return ResponseEntity.ok(boardService.joinedBy(identity.id()).stream()
                 .map(BoardSummaryResponse::from)
                 .toList());
     }
@@ -50,7 +50,7 @@ public class BoardController {
                                               @CurrentUser UserIdentity identity,
                                               @Valid @RequestBody BoardJoinRequest request) {
         return ResponseEntity.ok(
-                BoardResponse.from(boardService.join(code, identity.token(), request.nickname())));
+                BoardResponse.from(boardService.join(code, identity.id(), request.nickname())));
     }
 
     // 부분 수정이 아니라 화면이 보여준 체크 상태 전체로 갈아끼우므로 PATCH 가 아니라 PUT 이다
@@ -60,6 +60,6 @@ public class BoardController {
             @CurrentUser UserIdentity identity,
             @Valid @RequestBody PaymentMethodsUpdateRequest request) {
         return ResponseEntity.ok(BoardResponse.from(
-                boardService.changePaymentMethods(code, identity.token(), request.paymentMethods())));
+                boardService.changePaymentMethods(code, identity.id(), request.paymentMethods())));
     }
 }

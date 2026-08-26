@@ -11,3 +11,6 @@ spring:
     open-in-view: false
     properties:
       hibernate.format_sql: true
+      # 후보 카드마다 편의시설 목록을 따로 읽어 목록 한 번에 조회 쿼리가 카드 수만큼 붙는다.
+      # 이 설정이 그 조회를 IN 절 하나로 묶는다
+      hibernate.default_batch_fetch_size: 100

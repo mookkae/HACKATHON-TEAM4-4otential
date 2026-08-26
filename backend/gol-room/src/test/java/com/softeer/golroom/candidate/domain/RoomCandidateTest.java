@@ -16,6 +16,8 @@ class RoomCandidateTest {
     private static final Long OWNER_ID = 1L;
     private static final Long MEMBER_ID = 2L;
     private static final Long STRANGER_ID = 3L;
+    private static final String LINK_URL =
+            "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-09-06";
 
     // 카드에 뜨는 항목이 열넷이라 하나쯤 빠뜨리기 쉽고,
     // 빠뜨리면 화면에서 빈칸으로만 보여 원인을 찾기 어렵다
@@ -48,6 +50,98 @@ class RoomCandidateTest {
         assertThat(candidate.getBenefit()).isEqualTo("7% 쿠폰 적용가");
     }
 
+    // 표와 코멘트가 candidateId 로만 후보를 가리키므로, 행이 사라지면 둘 다 고아가 된다
+    @DisplayName("후보를 지우면 지워진 상태가 된다")
+    @Test
+    void marksDeletedOnRemove() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when
+        candidate.remove(MEMBER_ID, OWNER_ID);
+
+        // then
+        assertThat(candidate.isDeleted()).isTrue();
+    }
+
+    // 지워진 카드가 목록에 흐리게 그대로 보이므로 같은 요청이 두 번 올 수 있다
+    @DisplayName("이미 지워진 후보는 다시 지울 수 없다")
+    @Test
+    void rejectsRemovingTwice() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+        candidate.remove(MEMBER_ID, OWNER_ID);
+
+        // when & then
+        assertThatThrownBy(() -> candidate.remove(MEMBER_ID, OWNER_ID))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("후보를 찾을 수 없습니다");
+    }
+
+    // 같은 방을 다시 올리는 요청은 하나다. 살아 있으면 중복이고, 지워져 있으면 되살리기다
+    @DisplayName("살아 있는 후보는 되살릴 수 없다")
+    @Test
+    void rejectsRestoringLiveCandidate() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then
+        assertThatThrownBy(() -> candidate.restore(MEMBER_ID, OWNER_ID, stay(), room(), LINK_URL))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 등록된 숙소");
+    }
+
+    // 지운 사람이 아닌 제3의 참여자가 같은 링크를 올릴 수 있다.
+    // 이때 중복(409)이 아니라 되살릴 권한이 없다(403)고 알려야 한다
+    @DisplayName("등록자도 방장도 아니면 지워진 후보를 되살릴 수 없다")
+    @Test
+    void rejectsRestoreByStranger() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+        candidate.remove(MEMBER_ID, OWNER_ID);
+
+        // when & then
+        assertThatThrownBy(() -> candidate.restore(STRANGER_ID, OWNER_ID, stay(), room(), LINK_URL))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("되살릴 수 있습니다");
+    }
+
+    // 되살리기는 원상복구다. 소유권이 옮겨 가면 방장이 남의 카드를 되살린 뒤
+    // 원래 올린 사람이 자기 카드를 못 지우는 상황이 생긴다
+    @DisplayName("되살리면 가격은 갱신되고 등록자는 그대로다")
+    @Test
+    void refreshesValuesButKeepsRegistrantOnRestore() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+        candidate.remove(MEMBER_ID, OWNER_ID);
+        ParsedRoom cheaper = room(180_000L);
+
+        // when : 방장이 되살려도 등록자는 바뀌지 않는다
+        candidate.restore(OWNER_ID, OWNER_ID, stay(cheaper), cheaper, LINK_URL);
+
+        // then
+        assertThat(candidate.isDeleted()).isFalse();
+        assertThat(candidate.getPrice().totalWon()).isEqualTo(180_000L);
+        assertThat(candidate.getRegistrantId()).isEqualTo(MEMBER_ID);
+    }
+
+    // 지운 뒤에 그 방이 매진될 수도, 매진된 방을 지울 수도 있다.
+    // 카드 위에 뜨는 문구는 하나뿐이라 어느 쪽이 이기는지 정해 두어야 한다
+    @DisplayName("지워진 후보는 매진이어도 지워진 상태로 보인다")
+    @Test
+    void deletedWinsOverSoldOut() {
+        // given
+        RoomCandidate available = candidate(MEMBER_ID);
+        RoomCandidate soldOut = soldOutCandidate(MEMBER_ID);
+        RoomCandidate deletedAndSoldOut = soldOutCandidate(MEMBER_ID);
+        deletedAndSoldOut.remove(MEMBER_ID, OWNER_ID);
+
+        // when & then : 우리가 지운 사실이 플랫폼 재고보다 확실하다
+        assertThat(available.availability()).isEqualTo(CandidateAvailability.AVAILABLE);
+        assertThat(soldOut.availability()).isEqualTo(CandidateAvailability.SOLD_OUT);
+        assertThat(deletedAndSoldOut.availability()).isEqualTo(CandidateAvailability.DELETED);
+    }
+
     @DisplayName("등록자도 방장도 아니면 지울 수 없다")
     @Test
     void rejectsRemovalByStranger() {
@@ -55,7 +149,7 @@ class RoomCandidateTest {
         RoomCandidate candidate = candidate(MEMBER_ID);
 
         // when & then
-        assertThatThrownBy(() -> candidate.ensureRemovableBy(STRANGER_ID, OWNER_ID))
+        assertThatThrownBy(() -> candidate.remove(STRANGER_ID, OWNER_ID))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("올린 사람과 방장만");
     }
@@ -67,8 +161,11 @@ class RoomCandidateTest {
         // given
         RoomCandidate candidate = candidate(MEMBER_ID);
 
-        // when & then : 예외 없이 끝나는 것이 통과 조건이다
-        candidate.ensureRemovableBy(OWNER_ID, OWNER_ID);
+        // when
+        candidate.remove(OWNER_ID, OWNER_ID);
+
+        // then
+        assertThat(candidate.isDeleted()).isTrue();
     }
 
     @DisplayName("올린 사람은 자기 후보를 지울 수 있다")
@@ -77,23 +174,56 @@ class RoomCandidateTest {
         // given
         RoomCandidate candidate = candidate(MEMBER_ID);
 
-        // when & then
-        candidate.ensureRemovableBy(MEMBER_ID, OWNER_ID);
+        // when
+        candidate.remove(MEMBER_ID, OWNER_ID);
+
+        // then
+        assertThat(candidate.isDeleted()).isTrue();
     }
 
     private RoomCandidate candidate(Long registrantId) {
-        ParsedRoom room = new ParsedRoom("752891", "스탠다드 더블",
+        ParsedRoom room = room();
+
+        return RoomCandidate.fromLink(BOARD_CODE,
+                new AccommodationLink(Platform.YEOGI, "49688"), stay(room), room,
+                LINK_URL, registrantId);
+    }
+
+    private RoomCandidate soldOutCandidate(Long registrantId) {
+        ParsedRoom room = soldOutRoom();
+
+        return RoomCandidate.fromLink(BOARD_CODE,
+                new AccommodationLink(Platform.YEOGI, "49688"), stay(room), room,
+                LINK_URL, registrantId);
+    }
+
+    private ParsedRoom room() {
+        return room(242_000L);
+    }
+
+    private ParsedRoom soldOutRoom() {
+        return new ParsedRoom("752891", "스탠다드 더블",
                 new RoomPrice(242_000L, 550_000L),
                 new CheckInOut("15:00", LocalTime.of(15, 0), "11:00", LocalTime.of(11, 0)),
                 new CancellationPolicy(true, "무료취소 - 9월 3일 23:59까지"),
+                "7% 쿠폰 적용가", true, "https://img.example.com/room.jpg");
+    }
+
+    private ParsedRoom room(long totalWon) {
+        return new ParsedRoom("752891", "스탠다드 더블",
+                new RoomPrice(totalWon, 550_000L),
+                new CheckInOut("15:00", LocalTime.of(15, 0), "11:00", LocalTime.of(11, 0)),
+                new CancellationPolicy(true, "무료취소 - 9월 3일 23:59까지"),
                 "7% 쿠폰 적용가", false, "https://img.example.com/room.jpg");
-        ParsedStay stay = new ParsedStay("스카이베이호텔 경포", "강원 강릉시 강문동 258-4",
+    }
+
+    private ParsedStay stay() {
+        return stay(room());
+    }
+
+    private ParsedStay stay(ParsedRoom room) {
+        return new ParsedStay("스카이베이호텔 경포", "강원 강릉시 강문동 258-4",
                 "해변 도보 5분", 37.8038, 128.9082, "https://img.example.com/stay.jpg",
                 List.of("수영장", "사우나"), List.of(room));
-
-        return RoomCandidate.fromLink(BOARD_CODE,
-                new AccommodationLink(Platform.YEOGI, "49688"), stay, room,
-                "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-09-06",
-                registrantId);
     }
 }
