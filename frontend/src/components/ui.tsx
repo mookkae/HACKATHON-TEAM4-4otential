@@ -67,18 +67,25 @@ export function IconButton({
   badge,
   onClick,
   children,
+  coachmark,
+  selected,
 }: {
   label: string;
   badge?: number;
   onClick?: () => void;
   children: ReactNode;
+  coachmark?: string;
+  selected?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
+      data-coachmark={coachmark}
       onClick={onClick}
-      className="relative flex size-11 items-center justify-center rounded-full text-[17px] active:bg-surface"
+      className={`relative flex size-11 items-center justify-center rounded-full text-[17px] active:bg-surface ${
+        selected ? "bg-[#ececec]" : ""
+      }`}
     >
       {children}
       {badge && badge > 0 ? (

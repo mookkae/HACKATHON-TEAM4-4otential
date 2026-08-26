@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { CandidateCard, RoomOptionRow } from "@/components/CandidateCard";
 import { CoachMarks } from "@/components/CoachMarks";
+import { QrCode } from "@/components/QrCode";
 import {
   AppBar,
   Body,
@@ -12,17 +13,22 @@ import {
   Field,
   IconButton,
   Notice,
+  OptionGrid,
+  OptionTile,
   Screen,
   Sheet,
   FloatingAction,
   TextInput,
 } from "@/components/ui";
 import { ApiError } from "@/lib/api";
+import { useClientValue } from "@/lib/client";
 import { formatRange } from "@/lib/format";
+import { useInviteShare } from "@/lib/invite";
 import { useClipboardLink } from "@/lib/paste";
 import { SAMPLE_LINKS } from "@/lib/samples";
 import {
   EMPTY_QUERY,
+  changePaymentMethods,
   hasFilter,
   previewLink,
   refreshCandidatePrices,
@@ -33,7 +39,15 @@ import {
   type CandidateQuery,
   useUnreadCount,
 } from "@/lib/store";
-import { PLATFORM_LABEL, type Preview } from "@/lib/types";
+import {
+  PAYMENT_GROUPS,
+  PAYMENT_LABEL,
+  PLATFORM_LABEL,
+  type Board,
+  type BoardEvent,
+  type PaymentMethod,
+  type Preview,
+} from "@/lib/types";
 
 type Stage =
   | { kind: "closed" }
@@ -61,6 +75,203 @@ const CHECK_OUT_CHOICES = ["10:00", "11:00", "12:00"] as const;
 function hourLabel(time: string): string {
   const hour = Number(time.slice(0, 2));
   return `${hour > 12 ? hour - 12 : hour}시`;
+}
+
+function describeNotification(event: BoardEvent): string {
+  switch (event.kind) {
+    case "CANDIDATE_ADDED": return `${event.actorName}님이 ${event.target} 숙소를 추가했어요`;
+    case "COMMENT_ADDED": return `${event.actorName}님이 ${event.target}에 댓글을 남겼어요`;
+    case "MEMBER_JOINED": return `${event.actorName}님이 골룸방에 참여했어요`;
+  }
+}
+
+function NotificationsPopup({ open, onClose, events }: { open: boolean; onClose: () => void; events: BoardEvent[] }) {
+  const now = useClientValue(() => Date.now(), 0);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 px-5" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="알림" onClick={(event) => event.stopPropagation()} className="max-h-[70vh] w-full max-w-[345px] overflow-y-auto rounded-[20px] border border-brand-field bg-background px-[17px] py-6 shadow-lg">
+        <h2 className="px-3 text-[20px] font-semibold leading-loose">알림</h2>
+        {events.length === 0 ? <p className="px-3 py-16 text-center text-[15px] text-muted">아직 새로운 알림이 없어요</p> : (
+          <ul>{events.map((event) => (
+            <li key={event.id} className="border-b border-line px-[14px] py-[10px]">
+              <p className="text-[15px] leading-loose">{describeNotification(event)}</p>
+              <p className="text-right text-[14px] leading-relaxed text-muted">{now === 0 ? "" : new Intl.RelativeTimeFormat("ko", { numeric: "auto" }).format(-Math.max(0, Math.floor((now - event.createdAt) / 60000)), "minute")}</p>
+            </li>
+          ))}</ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PaymentPopup({ open, onClose, code, paymentMethods, onSaved }: { open: boolean; onClose: () => void; code: string; paymentMethods: PaymentMethod[]; onSaved: () => Promise<void> }) {
+  const [selected, setSelected] = useState<PaymentMethod[] | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const current = selected ?? paymentMethods;
+
+  const close = () => {
+    setSelected(null);
+    setError(null);
+    onClose();
+  };
+
+  const save = async () => {
+    if (pending) return;
+    setPending(true); setError(null);
+    try {
+      await changePaymentMethods(code, current);
+      await onSaved();
+      close();
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "결제 수단을 저장하지 못했어요");
+    } finally { setPending(false); }
+  };
+
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 px-5 pt-[133px]" onClick={close}>
+      <div role="dialog" aria-modal="true" aria-label="결제 수단 선택" onClick={(event) => event.stopPropagation()} className="max-h-[75vh] w-full max-w-[345px] overflow-y-auto rounded-[20px] border border-brand-field bg-background px-[17px] py-6 shadow-lg">
+        <h2 className="text-[20px] font-semibold leading-loose">결제 수단 선택</h2>
+        <p className="mt-3 whitespace-pre-line text-[15px] leading-[1.4] text-muted">{"내가 사용할 수 있는 결제 수단을\n모두 선택하고 골룸원들과 공유해요"}</p>
+        <div className="space-y-7 pt-[30px]">
+          {PAYMENT_GROUPS.map((group) => (
+            <section key={group.label}>
+              <h3 className="text-[15px] leading-relaxed">{group.label}</h3>
+              <div className="mt-[14px]"><OptionGrid>{group.methods.map((method) => (
+                <OptionTile key={method} selected={current.includes(method)} onClick={() => setSelected(current.includes(method) ? current.filter((item) => item !== method) : [...current, method])}>{PAYMENT_LABEL[method]}</OptionTile>
+              ))}</OptionGrid></div>
+            </section>
+          ))}
+        </div>
+        {error ? <p className="pt-4 text-[13px] text-danger">{error}</p> : null}
+        <div className="pt-8"><Button disabled={pending} onClick={() => void save()}>{pending ? "저장하는 중…" : "저장"}</Button></div>
+      </div>
+    </div>
+  );
+}
+
+/*
+ * 참여자 아이콘을 누르면 화면을 옮기지 않고 이 자리에서 명단과 초대 링크를 보여준다.
+ * 피그마는 화면 이동이 아니라 홈 위에 뜨는 팝업 하나로 이 둘을 함께 담는다.
+ */
+function MembersPopup({
+  open,
+  onClose,
+  code,
+  board,
+}: {
+  open: boolean;
+  onClose: () => void;
+  code: string;
+  board: Board;
+}) {
+  const router = useRouter();
+  /* QR 보기는 화면을 옮기지 않고 같은 카드 안에서 뒤로가기 화살표와 함께 바뀐다 (피그마) */
+  const [view, setView] = useState<"list" | "qr">("list");
+  const { url, share, copied } = useInviteShare(code, board.name);
+
+  if (!open) return null;
+
+  const close = () => {
+    onClose();
+    setView("list");
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 px-5"
+      onClick={close}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="골룸원"
+        onClick={(event) => event.stopPropagation()}
+        className="max-h-[80vh] w-full max-w-[345px] overflow-y-auto rounded-[20px] border border-brand-field bg-background px-[17px] pb-8 pt-6 shadow-lg"
+      >
+        {view === "qr" ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setView("list")}
+              aria-label="뒤로"
+              className="flex size-8 items-center justify-center text-xl active:opacity-60"
+            >
+              ‹
+            </button>
+            <h2 className="mt-1 text-[18px] font-bold">골룸원 초대</h2>
+            <div className="mt-6 flex justify-center">
+              {url.length > 0 ? <QrCode value={url} /> : null}
+            </div>
+            <p className="mt-3 truncate rounded-[4px] border border-line px-4 py-3 text-center text-[15px] text-accent">
+              {url}
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="flex items-baseline gap-2">
+              <h2 className="text-[18px] font-bold">골룸원</h2>
+              <span className="text-[14px] text-muted">
+                {board.members.length}명
+              </span>
+            </div>
+            <ul className="mt-3 flex flex-wrap gap-2">
+              {board.members.map((member) => (
+                <li
+                  key={member.userId}
+                  className="flex h-11 min-w-[140px] flex-1 items-center rounded-[4px] border border-line px-4 text-[15px]"
+                >
+                  {member.nickname}
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-6">
+              <h3 className="text-[16px] font-semibold">골룸원 초대</h3>
+              <p className="mt-1 text-[13px] leading-relaxed text-muted">
+                아래 링크를 채팅방에 공유하세요
+                <br />
+                골룸원이 링크를 수락하면 준비가 완료돼요
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void share()}
+                  className="flex h-[49px] min-w-0 flex-1 items-center justify-between gap-2 rounded-[4px] border border-line px-4 text-[15px] font-semibold text-accent active:bg-surface"
+                >
+                  <span className="truncate">
+                    {copied ? "링크가 복사됐어요" : url || "초대 링크"}
+                  </span>
+                  <img
+                    src="/icons/link.svg"
+                    alt=""
+                    className="size-5 shrink-0"
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setView("qr")}
+                  className="flex h-[49px] shrink-0 items-center justify-center rounded-[4px] border border-line px-4 text-[15px] active:bg-surface"
+                >
+                  QR 보기
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => router.push(`/room/${code}/settings`)}
+              className="mt-4 min-h-11 text-[13px] text-muted underline active:opacity-60"
+            >
+              내 설정
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
 }
 
 /** 걸린 조건 하나. 누르면 그 조건만 풀린다 */
@@ -177,6 +388,7 @@ export default function BoardPage({
   /* 목록은 useCandidateList 가 끊어 받으므로 여기서는 방 정보만 받는다 */
   const {
     board,
+    events,
     loading,
     error,
     joined,
@@ -229,6 +441,9 @@ export default function BoardPage({
   const [url, setUrl] = useState(shared);
   const [picked, setPicked] = useState<string[]>([]);
   const [pasteFailed, setPasteFailed] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [paymentOpen, setPaymentOpen] = useState(false);
 
   /*
    * 다른 앱에서 링크를 복사하고 돌아온 순간을 잡는다.
@@ -332,21 +547,26 @@ export default function BoardPage({
             <IconButton
               label="알림"
               badge={unreadCount}
-              onClick={() => router.push(`/room/${code}/notifications`)}
+              onClick={() => setNotificationsOpen(true)}
+              coachmark="notification"
+              selected={notificationsOpen}
             >
-              🔔
+              <img src="/icons/bell.svg" alt="" className="size-6" />
             </IconButton>
             <IconButton
               label="결제 수단 관리"
-              onClick={() => router.push(`/room/${code}/payment`)}
+              onClick={() => setPaymentOpen(true)}
+              coachmark="payment"
+              selected={paymentOpen}
             >
-              ⇄
+              <img src="/icons/credit-card.svg" alt="" className="size-6" />
             </IconButton>
             <IconButton
               label="참여자"
-              onClick={() => router.push(`/room/${code}/members`)}
+              onClick={() => setMembersOpen(true)}
+              coachmark="members"
             >
-              ⌸
+              <img src="/icons/people.svg" alt="" className="size-6" />
             </IconButton>
           </span>
         }
@@ -566,6 +786,25 @@ export default function BoardPage({
           🗳
         </FloatingAction>
       ) : null}
+
+      <MembersPopup
+        open={membersOpen}
+        onClose={() => setMembersOpen(false)}
+        code={code}
+        board={board}
+      />
+      <NotificationsPopup
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+        events={events}
+      />
+      <PaymentPopup
+        open={paymentOpen}
+        onClose={() => setPaymentOpen(false)}
+        code={code}
+        paymentMethods={board.paymentMethods}
+        onSaved={reloadBoard}
+      />
 
       {/* 피그마에는 트리거만 있고 펼친 모습이 없어, 숙소 추가와 같은 바텀 시트로 맞췄다 */}
       <Sheet
