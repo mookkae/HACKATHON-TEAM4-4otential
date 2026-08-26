@@ -403,6 +403,31 @@ class VoteServiceTest extends IntegrationTestSupport {
                 .hasMessage(VoteErrorCode.CANDIDATE_NOT_FOUND.message());
     }
 
+    // 진행 중엔 후보 목록에서 빠져 표를 받지 못한 채로 마감되므로, 결과에 남으면 0표짜리 예약 불가 후보가 노출된다
+    @DisplayName("마감된 투표 결과에도 매진 후보는 나오지 않는다")
+    @Test
+    void soldOutCandidateIsExcludedFromClosedResult() {
+        // given
+        User host = userRepository.save(User.of("방장"));
+        Board board = board(host);
+        boardMemberRepository.save(BoardMember.of(board, host, "방장"));
+        RoomCandidate available = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156_000L, host.getId()));
+        candidateRepository.save(
+                CandidateFixture.soldOut(board.getCode(), "2", "오션뷰", 184_000L, host.getId()));
+        VoteResult opened = voteService.create(board.getCode(), host.getId());
+        voteService.cast(opened.voteId(), available.getId(), host.getId());
+
+        // when
+        VoteResult closed = voteService.close(opened.voteId(), host.getId());
+
+        // then
+        assertThat(closed.candidates()).extracting(tally -> tally.card().id())
+                .containsExactly(available.getId());
+        assertThat(closed.winners()).extracting(tally -> tally.card().id())
+                .containsExactly(available.getId());
+    }
+
     @DisplayName("마감된 투표에는 투표할 수 없다")
     @Test
     void cannotCastAfterClose() {

@@ -177,13 +177,12 @@ public class VoteService {
                         Collectors.mapping(cast -> board.nicknameOf(cast.getVoter().getId()),
                                 Collectors.toList())));
 
-        List<CandidateInfo> cards =
-                candidateQueryService.findTallyCards(board, voterNicknamesByCandidate.keySet());
-        if (vote.isCastable()) {
-            cards = cards.stream()
-                    .filter(card -> !card.soldOut())
-                    .toList();
-        }
+        // 매진된 숙소는 예약할 수 없으니, 투표가 끝난 뒤 결과·당첨 후보에서도 계속 제외한다
+        List<CandidateInfo> cards = candidateQueryService
+                .findTallyCards(board, voterNicknamesByCandidate.keySet())
+                .stream()
+                .filter(card -> !card.soldOut())
+                .toList();
 
         long participantCount = board.members().size();
         long votedCount = casts.stream()
