@@ -13,4 +13,5 @@ public record VoteResult(
         int participantCount,
         int votedCount,
         List<CandidateTally> candidates,
-        List<CandidateTally> winners) {}
+        List<CandidateTally> winners,
+        long version) {}

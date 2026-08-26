@@ -1,5 +1,6 @@
 package com.softeer.golroom.vote.presentation;
 
+import com.softeer.golroom.board.application.BoardService;
 import com.softeer.golroom.user.application.dto.UserIdentity;
 import com.softeer.golroom.user.presentation.support.CurrentUser;
 import com.softeer.golroom.vote.application.VoteService;
@@ -25,12 +26,24 @@ public class VoteController {
 
     private final VoteService voteService;
     private final VoteRealtimeSender voteRealtimeSender;
+    private final BoardService boardService;
+
+    @GetMapping(value = "/api/boards/{code}/votes/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter boardStream(@PathVariable String code, @CurrentUser UserIdentity identity) {
+        return voteRealtimeSender.subscribeBoard(boardService.findAsMember(code, identity.id()).id());
+    }
 
     @PostMapping("/api/boards/{code}/votes")
     public ResponseEntity<VoteResponse> create(@PathVariable String code,
                                                 @CurrentUser UserIdentity identity) {
         VoteResponse response = VoteResponse.from(voteService.create(code, identity.id()));
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/api/boards/{code}/votes/latest")
+    public ResponseEntity<VoteResponse> findLatest(@PathVariable String code,
+                                                    @CurrentUser UserIdentity identity) {
+        return ResponseEntity.ok(VoteResponse.from(voteService.getLatestForBoard(code, identity.id())));
     }
 
     @PostMapping("/api/votes/{voteId}/casts")

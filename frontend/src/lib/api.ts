@@ -7,10 +7,13 @@
 import type {
   Board,
   BoardSummary,
+  NotificationPage,
   PaymentMethod,
   Platform,
   ServerCandidate,
   ServerComment,
+  UnreadCount,
+  Vote,
 } from "./types";
 
 /** 서버가 RFC 9457 ProblemDetail 로 내려주는 실패를 그대로 담는다 */
@@ -267,4 +270,51 @@ export function editComment(
 
 export function deleteComment(commentId: number): Promise<void> {
   return request<void>(`/comments/${commentId}`, { method: "DELETE" });
+}
+
+/* ── 투표 ───────────────────────────────────────────── */
+
+export function createVote(code: string): Promise<Vote> {
+  return request<Vote>(`/boards/${code}/votes`, { method: "POST" });
+}
+
+/** 이 방에 한 번이라도 열린 투표가 없으면 404 다 — 화면은 "아직 시작 안 됨"으로 다룬다 */
+export function fetchLatestVote(code: string): Promise<Vote> {
+  return request<Vote>(`/boards/${code}/votes/latest`);
+}
+
+export function castVote(voteId: number, candidateId: number): Promise<Vote> {
+  return request<Vote>(`/votes/${voteId}/casts`, {
+    method: "POST",
+    body: { candidateId },
+  });
+}
+
+export function closeVote(voteId: number): Promise<Vote> {
+  return request<Vote>(`/votes/${voteId}/close`, { method: "POST" });
+}
+
+/* ── 알림 ───────────────────────────────────────────── */
+
+export function fetchNotifications(
+  cursor: string | null,
+  size = 20,
+): Promise<NotificationPage> {
+  const params = new URLSearchParams({ size: String(size) });
+  if (cursor !== null) {
+    params.set("cursor", cursor);
+  }
+  return request<NotificationPage>(`/notifications?${params.toString()}`);
+}
+
+export function fetchUnreadCount(): Promise<UnreadCount> {
+  return request<UnreadCount>("/notifications/unread-count");
+}
+
+export function markNotificationRead(id: number): Promise<void> {
+  return request<void>(`/notifications/${id}/read`, { method: "PATCH" });
+}
+
+export function markAllNotificationsRead(): Promise<void> {
+  return request<void>("/notifications/read-all", { method: "PATCH" });
 }

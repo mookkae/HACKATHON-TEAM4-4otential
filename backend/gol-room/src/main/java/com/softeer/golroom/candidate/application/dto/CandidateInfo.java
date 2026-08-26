@@ -2,6 +2,7 @@ package com.softeer.golroom.candidate.application.dto;
 
 import com.softeer.golroom.board.application.dto.BoardInfo;
 import com.softeer.golroom.candidate.domain.CandidateAvailability;
+import com.softeer.golroom.candidate.domain.CheckInOut;
 import com.softeer.golroom.candidate.domain.Platform;
 import com.softeer.golroom.candidate.domain.RoomCandidate;
 import java.time.LocalDateTime;
@@ -46,6 +47,7 @@ public record CandidateInfo(
     // 카드에 뜨는 것은 id 가 아니라 "최화진" 이고, 닉네임은 골룸방마다 다르다
     public static CandidateInfo of(RoomCandidate candidate, BoardInfo board, long commentCount) {
         Long registrantId = candidate.getRegistrantId();
+        CheckInOut checkInOut = candidate.getCheckInOut();
 
         return new CandidateInfo(
                 candidate.getId(),
@@ -61,10 +63,10 @@ public record CandidateInfo(
                 candidate.getPrice() == null ? null : candidate.getPrice().totalWon(),
                 candidate.getPrice() == null ? null : candidate.getPrice().originalWon(),
                 candidate.getPrice() == null ? null : candidate.getPrice().discountRate(),
-                candidate.getCheckInOut().checkInText(),
-                candidate.getCheckInOut().checkInFrom(),
-                candidate.getCheckInOut().checkOutText(),
-                candidate.getCheckInOut().checkOutUntil(),
+                checkInOut == null ? null : checkInOut.checkInText(),
+                checkInOut == null ? null : checkInOut.checkInFrom(),
+                checkInOut == null ? null : checkInOut.checkOutText(),
+                checkInOut == null ? null : checkInOut.checkOutUntil(),
                 candidate.getCancellationPolicy().free(),
                 candidate.getCancellationPolicy().displayText(),
                 candidate.getAmenities(),

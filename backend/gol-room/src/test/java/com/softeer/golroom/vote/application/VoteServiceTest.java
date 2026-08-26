@@ -122,6 +122,26 @@ class VoteServiceTest extends IntegrationTestSupport {
         assertThat(reopened.status()).isEqualTo(VoteStatus.OPEN);
     }
 
+    @DisplayName("스냅샷 version은 생성 이후 캐스팅·마감마다 증가한다")
+    @Test
+    void versionIncrementsOnCastAndClose() {
+        // given
+        User host = userRepository.save(User.of("방장"));
+        Board board = board(host);
+        boardMemberRepository.save(BoardMember.of(board, host, "방장"));
+        RoomCandidate candidate = candidateRepository.save(
+                CandidateFixture.candidate(board.getCode(), "1", "라마다", 156000L, host.getId()));
+        VoteResult opened = voteService.create(board.getCode(), host.getId());
+
+        // when
+        VoteResult casted = voteService.cast(opened.voteId(), candidate.getId(), host.getId());
+        VoteResult closed = voteService.close(opened.voteId(), host.getId());
+
+        // then : 생성 시점 버전보다 캐스팅 후 버전이, 캐스팅 후 버전보다 마감 후 버전이 더 크다
+        assertThat(casted.version()).isGreaterThan(opened.version());
+        assertThat(closed.version()).isGreaterThan(casted.version());
+    }
+
     @DisplayName("골룸장만 투표를 마감할 수 있다")
     @Test
     void onlyOwnerCanCloseVote() {

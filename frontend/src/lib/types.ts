@@ -194,3 +194,53 @@ export type BoardEvent = {
   target: string;
   createdAt: number;
 };
+
+export type VoteStatus = "OPEN" | "CLOSED";
+
+/** 투표·결과 화면의 카드는 목록 화면과 같은 스키마인 ServerCandidate 를 그대로 품는다 */
+export type VoteCandidate = {
+  candidate: ServerCandidate;
+  voteCount: number;
+  percentage: number;
+  voters: string[];
+};
+
+export type Vote = {
+  voteId: number;
+  boardId: number;
+  status: VoteStatus;
+  closedAt: string | null;
+  shareCode: string | null;
+  participantCount: number;
+  votedCount: number;
+  candidates: VoteCandidate[];
+  winners: VoteCandidate[];
+  version: number;
+};
+
+export type NotificationType =
+  | "MEMBER_JOINED"
+  | "CANDIDATE_ADDED"
+  | "VOTE_STARTED"
+  | "VOTE_ENDED";
+
+/** 서버가 내려주는 알림 그대로. 후보·투표 이름은 안 담겨 있어 화면은 종류만으로 문구를 짓는다 */
+export type Notification = {
+  id: number;
+  boardCode: string;
+  actorId: number;
+  actorName: string;
+  type: NotificationType;
+  voteId: number | null;
+  candidateId: number | null;
+  read: boolean;
+  createdAt: string;
+};
+
+export type NotificationPage = {
+  notifications: Notification[];
+  nextCursor: string | null;
+  hasMore: boolean;
+};
+
+export type UnreadCount = { count: number };

@@ -44,7 +44,7 @@ class VoteLifecycleIntegrationTest extends IntegrationTestSupport {
     private ObjectMapper objectMapper;
 
     @Autowired
-    private RoomCandidateRepository candidateRepository;
+     private RoomCandidateRepository candidateRepository;
 
     @Test
     @DisplayName("골룸방 개설부터 동률 마감, 공유 조회, 재투표까지 정상 흐름이 끊김 없이 이어진다")

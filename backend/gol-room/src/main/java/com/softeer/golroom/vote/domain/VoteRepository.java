@@ -12,4 +12,6 @@ public interface VoteRepository extends JpaRepository<Vote, Long> {
     boolean existsByBoard_CodeAndStatus(String boardCode, VoteStatus status);
 
     Optional<Vote> findByShareCode(String shareCode);
+
+    Optional<Vote> findFirstByBoardOrderByIdDesc(Board board);
 }

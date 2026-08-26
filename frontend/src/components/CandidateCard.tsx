@@ -22,7 +22,7 @@ import {
  * 그때 빈 회색 상자를 두면 카드가 망가져 보이므로, 이름에서 만든 고정 색으로 자리를 채운다.
  * 같은 숙소는 항상 같은 색이라 목록에서 구분이 된다.
  */
-function Thumbnail({
+export function Thumbnail({
   seed,
   src,
   size,

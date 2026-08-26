@@ -44,9 +44,15 @@ public class Vote extends BaseTimeEntity {
     @Column(name = "share_code")
     private String shareCode;
 
+    // SSE는 최선노력 전달(순서·재전송 보장 없음)이라 스냅샷 내용이 바뀔 때마다 증가시켜,
+    // 클라이언트가 낡거나 중복된 알림을 받았을 때 재조회가 필요한지 값싸게 판단하게 한다.
+    @Column(nullable = false)
+    private long version;
+
     private Vote(Board board) {
         this.board = board;
         this.status = VoteStatus.OPEN;
+        this.version = 1;
     }
 
     public static Vote open(Board board) {
@@ -61,5 +67,9 @@ public class Vote extends BaseTimeEntity {
         this.status = VoteStatus.CLOSED;
         this.closedAt = LocalDateTime.now();
         this.shareCode = shareCode;
+    }
+
+    public void bumpVersion() {
+        this.version++;
     }
 }

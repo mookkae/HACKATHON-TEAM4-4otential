@@ -61,6 +61,9 @@ public class VoteService {
         }
 
         Vote vote = voteRepository.save(Vote.open(board));
+        // 방 단위 SSE 구독자는 투표 시작도 다른 변경과 같은 스냅샷 신호로 받는다.
+        // 재투표 직전의 마감 상태를 조회 중이던 클라이언트도 새 OPEN 상태를 다시 읽게 한다.
+        eventPublisher.publishEvent(new VoteSnapshotChanged(vote.getId()));
         eventPublisher.publishEvent(new VoteStarted(
                 UUID.randomUUID().toString(), board.getId(), vote.getId(),
                 info.ownerId(), info.nicknameOf(info.ownerId()), LocalDateTime.now()));
@@ -80,6 +83,7 @@ public class VoteService {
         }
 
         vote.close(UUID.randomUUID().toString());
+        vote.bumpVersion();
         eventPublisher.publishEvent(new VoteSnapshotChanged(vote.getId()));
         eventPublisher.publishEvent(new VoteEnded(
                 UUID.randomUUID().toString(), board.getId(), vote.getId(),
@@ -112,15 +116,26 @@ public class VoteService {
         } catch (DataIntegrityViolationException e) {
             throw new BusinessException(VoteErrorCode.DUPLICATE_CAST);
         }
+        vote.bumpVersion();
 
         eventPublisher.publishEvent(new VoteSnapshotChanged(vote.getId()));
         return toResult(vote, info);
     }
 
-    public VoteResult getResult(Long voteId, Long userId) {
+    // 참여자가 새로고침해도 투표를 다시 찾을 수 있도록, 진행 중이든 마감됐든 이 방의 가장 최근 투표를 돌려준다.
+    // 아직 한 번도 투표가 열리지 않았으면 VOTE_NOT_FOUND 로, 화면은 이를 "아직 시작 안 됨"으로 다룬다.
+    public VoteResult getLatestForBoard(String boardCode, Long requesterUserId) {
+        BoardInfo board = boardService.findAsMember(boardCode, requesterUserId);
+
+        Vote vote = voteRepository.findFirstByBoardOrderByIdDesc(findBoard(boardCode))
+                .orElseThrow(() -> new BusinessException(VoteErrorCode.VOTE_NOT_FOUND));
+        return toResult(vote, board);
+    }
+
+    public VoteResult getResult(Long voteId, Long requesterUserId) {
         Vote vote = findVote(voteId);
 
-        return toResult(vote, boardService.findAsMember(vote.getBoard().getCode(), userId));
+        return toResult(vote, boardService.findAsMember(vote.getBoard().getCode(), requesterUserId));
     }
 
     // 멤버십 검증 없이 스냅샷만 만든다. SSE 브로드캐스트는 구독 시점에 이미 멤버십을 확인한
@@ -184,7 +199,7 @@ public class VoteService {
         return new VoteResult(
                 vote.getId(), board.id(), vote.getStatus(), vote.getClosedAt(), vote.getShareCode(),
                 (int) participantCount, (int) votedCount, candidateTallies,
-                winners(candidateTallies));
+                winners(candidateTallies), vote.getVersion());
     }
 
     private CandidateTally toTally(CandidateInfo card, List<String> voterNicknames,

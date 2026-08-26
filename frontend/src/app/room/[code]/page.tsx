@@ -30,6 +30,7 @@ import {
   useCandidateList,
   useMe,
   type CandidateQuery,
+  useUnreadCount,
 } from "@/lib/store";
 import { PLATFORM_LABEL, type Preview } from "@/lib/types";
 
@@ -175,7 +176,6 @@ export default function BoardPage({
   /* 목록은 useCandidateList 가 끊어 받으므로 여기서는 방 정보만 받는다 */
   const {
     board,
-    events,
     loading,
     error,
     joined,
@@ -189,6 +189,7 @@ export default function BoardPage({
   const reload = async () => {
     await Promise.all([reloadBoard(), list.reload()]);
   };
+  const unreadCount = useUnreadCount();
 
   /* 공유로 들어왔으면 입력 시트를 링크가 채워진 채로 연다 */
   const [stage, setStage] = useState<Stage>(
@@ -310,7 +311,7 @@ export default function BoardPage({
           <span className="flex">
             <IconButton
               label="알림"
-              badge={events.length}
+              badge={unreadCount}
               onClick={() => router.push(`/room/${code}/notifications`)}
             >
               🔔

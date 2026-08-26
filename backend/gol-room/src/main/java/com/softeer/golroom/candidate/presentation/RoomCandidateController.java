@@ -3,6 +3,8 @@ package com.softeer.golroom.candidate.presentation;
 import com.softeer.golroom.candidate.application.CandidateSort;
 import com.softeer.golroom.candidate.application.RoomCandidateService;
 import com.softeer.golroom.candidate.application.dto.CandidateListQuery;
+import com.softeer.golroom.candidate.presentation.sse.CandidateRealtimeSender;
+import com.softeer.golroom.board.application.BoardService;
 import com.softeer.golroom.candidate.presentation.request.CandidatePreviewRequest;
 import com.softeer.golroom.candidate.presentation.request.CandidateRegisterRequest;
 import com.softeer.golroom.candidate.presentation.response.CandidatePageResponse;
@@ -19,6 +21,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequiredArgsConstructor
@@ -41,6 +45,13 @@ public class RoomCandidateController {
     private static final String TIME_PATTERN = "HH:mm";
 
     private final RoomCandidateService candidateService;
+    private final BoardService boardService;
+    private final CandidateRealtimeSender candidateRealtimeSender;
+
+    @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter subscribe(@PathVariable String code, @CurrentUser UserIdentity identity) {
+        return candidateRealtimeSender.subscribe(boardService.findAsMember(code, identity.id()).id());
+    }
 
     @PostMapping("/preview")
     public ResponseEntity<PreviewResponse> preview(@PathVariable String code,

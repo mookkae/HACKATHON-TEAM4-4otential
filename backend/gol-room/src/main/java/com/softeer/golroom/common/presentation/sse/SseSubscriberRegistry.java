@@ -7,6 +7,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+/**
+ * 이 레지스트리는 단일 인스턴스, 인메모리, 최선노력(best-effort) 전달만 제공한다.
+ * <p>
+ * - 재연결 사이의 메시지 순서를 보장하지 않는다 (no ordering guarantee across reconnects). <br>
+ * - 유실된 메시지의 재전송이나 리플레이를 지원하지 않는다 (no redelivery/replay of missed events). <br>
+ * - 따라서 이 레지스트리를 통해 전달되는 어떤 이벤트도 그 자체를 신뢰할 수 있는 payload로 취급해서는
+ * 안 되며, 소비자는 항상 이를 "REST로 다시 조회하라"는 트리거로만 다뤄야 한다
+ * (consumers MUST treat any received event purely as a "re-fetch from REST" trigger,
+ * never as authoritative payload data).
+ */
 // Long 키(투표는 voteId, 알림은 userId) 기준으로 SseEmitter 구독자를 인메모리로만 관리한다
 // (§4.3, 단일 인스턴스 MVP). 도메인별 RealtimeSender가 각자 인스턴스를 소유하며,
 // 도메인 간 구독자 목록을 공유하지 않는다.

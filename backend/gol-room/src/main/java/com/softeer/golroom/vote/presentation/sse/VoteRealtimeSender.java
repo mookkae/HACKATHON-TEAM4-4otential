@@ -23,9 +23,14 @@ public class VoteRealtimeSender {
     private final VoteService voteService;
 
     private final SseSubscriberRegistry registry = new SseSubscriberRegistry();
+    private final SseSubscriberRegistry boardRegistry = new SseSubscriberRegistry();
 
     public SseEmitter subscribe(Long voteId) {
         return registry.subscribe(voteId);
+    }
+
+    public SseEmitter subscribeBoard(Long boardId) {
+        return boardRegistry.subscribe(boardId);
     }
 
     public void broadcast(Long voteId, VoteResponse snapshot) {
@@ -38,11 +43,13 @@ public class VoteRealtimeSender {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onVoteSnapshotChanged(VoteSnapshotChanged event) {
         try {
-            if (!registry.hasSubscribers(event.voteId())) {
+            if (!registry.hasSubscribers(event.voteId()) && !boardRegistry.hasSubscribers(
+                    voteService.getSnapshot(event.voteId()).boardId())) {
                 return;
             }
             VoteResponse snapshot = VoteResponse.from(voteService.getSnapshot(event.voteId()));
             broadcast(event.voteId(), snapshot);
+            boardRegistry.broadcast(snapshot.boardId(), "vote-updated", snapshot);
         } catch (Exception e) {
             log.warn("투표 {} 스냅샷 브로드캐스트 실패", event.voteId(), e);
         }
@@ -52,5 +59,6 @@ public class VoteRealtimeSender {
     @Scheduled(fixedRate = 15_000L)
     public void heartbeat() {
         registry.heartbeatAll();
+        boardRegistry.heartbeatAll();
     }
 }

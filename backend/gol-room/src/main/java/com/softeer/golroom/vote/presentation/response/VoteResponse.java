@@ -14,13 +14,15 @@ public record VoteResponse(
         int participantCount,
         int votedCount,
         List<CandidateTallyResponse> candidates,
-        List<CandidateTallyResponse> winners
+        List<CandidateTallyResponse> winners,
+        long version
 ) {
     public static VoteResponse from(VoteResult result) {
         return new VoteResponse(
                 result.voteId(), result.boardId(), result.status(), result.closedAt(), result.shareCode(),
                 result.participantCount(), result.votedCount(),
                 result.candidates().stream().map(CandidateTallyResponse::from).toList(),
-                result.winners().stream().map(CandidateTallyResponse::from).toList());
+                result.winners().stream().map(CandidateTallyResponse::from).toList(),
+                result.version());
     }
 }
