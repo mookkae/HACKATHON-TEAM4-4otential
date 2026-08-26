@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { use, useEffect, useRef, useState } from "react";
 import { CandidateCard, RoomOptionRow } from "@/components/CandidateCard";
 import { CoachMarks } from "@/components/CoachMarks";
@@ -218,6 +218,12 @@ function MembersPopup({
               </span>
             </div>
             <ul className="mt-3 flex flex-wrap gap-2">
+              {/* 방을 만든 사람이 곧 첫 골룸원이라 비는 일은 드물지만, 비면 제목만 남아 빈칸으로 보인다 */}
+              {board.members.length === 0 ? (
+                <li className="w-full py-4 text-center text-[13px] text-muted">
+                  아직 참여한 골룸원이 없어요
+                </li>
+              ) : null}
               {board.members.map((member) => (
                 <li
                   key={member.userId}
@@ -375,14 +381,53 @@ function ListEnd({
   );
 }
 
-export default function BoardPage({
-  params,
-  searchParams,
-}: PageProps<"/room/[code]">) {
+/*
+ * 고른 정렬·필터를 주소에 담는다.
+ *
+ * 화면 안의 상태로 두면 상세로 들어갔다 돌아올 때 화면이 다시 마운트되며 조건이 풀린다.
+ * 후보를 비교하려면 상세를 오가는 것이 정상 흐름이라, 그때마다 다시 거는 것은 쓸 수 없다.
+ * 주소에 담으면 새로 고쳐도, 링크를 건네도 같은 목록이 열린다.
+ *
+ * replace 인 이유는 조건을 하나 누를 때마다 뒤로가기 한 칸이 쌓이면 안 되기 때문이다.
+ * scroll: false 가 없으면 조건을 바꿀 때마다 목록이 맨 위로 튄다.
+ */
+function useCandidateQuery(): [CandidateQuery, (next: CandidateQuery) => void] {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+
+  const query: CandidateQuery = {
+    sort: params.get("sort") === "PRICE_LOW" ? "PRICE_LOW" : "LATEST",
+    freeCancellation: params.get("free") === "1",
+    checkInBefore: params.get("in"),
+    checkOutAfter: params.get("out"),
+  };
+
+  const setQuery = (next: CandidateQuery) => {
+    const search = new URLSearchParams(params);
+    const put = (key: string, value: string | null) => {
+      if (value === null) search.delete(key);
+      else search.set(key, value);
+    };
+
+    /* 기본값은 주소에 남기지 않는다. 조건을 다 풀면 주소도 깨끗해진다 */
+    put("sort", next.sort === "LATEST" ? null : next.sort);
+    put("free", next.freeCancellation ? "1" : null);
+    put("in", next.checkInBefore);
+    put("out", next.checkOutAfter);
+
+    const suffix = search.size === 0 ? "" : `?${search}`;
+    router.replace(`${pathname}${suffix}`, { scroll: false });
+  };
+
+  return [query, setQuery];
+}
+
+export default function BoardPage({ params }: PageProps<"/room/[code]">) {
   const { code } = use(params);
+  const searchParams = useSearchParams();
   /* 공유 시트를 타고 들어오면 링크가 add 로 실려 온다 */
-  const { add } = use(searchParams);
-  const shared = typeof add === "string" ? add : "";
+  const shared = searchParams.get("add") ?? "";
   const router = useRouter();
   const { me } = useMe();
   /* 목록은 useCandidateList 가 끊어 받으므로 여기서는 방 정보만 받는다 */
@@ -395,7 +440,7 @@ export default function BoardPage({
     reload: reloadBoard,
   } = useBoard(code, { withCandidates: false });
 
-  const [query, setQuery] = useState<CandidateQuery>(EMPTY_QUERY);
+  const [query, setQuery] = useCandidateQuery();
   const list = useCandidateList(code, query, board !== null);
   const candidates = list.candidates;
 

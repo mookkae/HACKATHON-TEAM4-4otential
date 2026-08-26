@@ -465,11 +465,30 @@ export function useCandidateList(
     };
   }, [code, enabled, me, meLoading, reload]);
 
-  const server = pages.flatMap((page) => page.candidates).map(toCandidate);
+  /*
+   * 지워진 후보는 서버가 목록에 남긴다 — 던진 표와 남긴 코멘트를 지키기 위해서다(#51).
+   * 화면에서는 고를 수 없는 카드라 감춘다.
+   *
+   * 가격을 다시 읽는 쪽도 지워진 것은 건드리지 않아 영구히 예전 기준으로 남는다.
+   * 그것을 목록에 두면 "가격이 예전 기준" 배너가 새로 읽어도 사라지지 않는다.
+   */
+  const received = pages.flatMap((page) => page.candidates);
+  const alive = received.filter(
+    (candidate) => candidate.availability !== "DELETED",
+  );
+
+  /*
+   * 서버가 센 개수에는 지워진 후보가 들어 있다. 감춘 만큼 빼야 머리말과 목록이 맞는다.
+   *
+   * 아직 받지 않은 페이지의 지워진 후보는 셀 수 없다. 다만 지워진 것은 어느 정렬에서도
+   * 맨 뒤로 가므로(#51) 뒤쪽 페이지에만 남고, 끝까지 내려가면 저절로 맞는다.
+   * 한 페이지에 다 들어오는 방에서는 처음부터 정확하다.
+   */
+  const hidden = received.length - alive.length;
 
   return {
-    candidates: server,
-    total: last?.totalElements ?? 0,
+    candidates: alive.map(toCandidate),
+    total: Math.max(0, (last?.totalElements ?? 0) - hidden),
     hasNext,
     loading: enabled && !fresh,
     loadingMore,
