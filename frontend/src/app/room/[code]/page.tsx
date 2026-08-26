@@ -25,6 +25,7 @@ import {
   EMPTY_QUERY,
   hasFilter,
   previewLink,
+  refreshCandidatePrices,
   registerCandidates,
   useBoard,
   useCandidateList,
@@ -191,6 +192,36 @@ export default function BoardPage({
   };
   const unreadCount = useUnreadCount();
 
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  const isHost = me !== null && board !== null && board.ownerId === me.id;
+  /* 받아 온 페이지에서 센다. 뒤쪽 페이지에만 있으면 스크롤해서 카드가 실린 뒤에 배너가 뜬다 */
+  const staleCount = candidates.filter((candidate) => candidate.stale).length;
+
+  const refreshPrices = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setRefreshNote(null);
+    try {
+      const result = await refreshCandidatePrices(code);
+      await reload();
+      /* 읽지 못한 카드는 서버가 손대지 않아 다음에 다시 대상이 된다. 그래서 또 누르라고 말한다 */
+      setRefreshNote(
+        result.remaining === 0
+          ? `${result.refreshed}개 카드를 새 일정 기준으로 바꿨어요`
+          : `${result.refreshed}개를 바꿨어요. ${result.remaining}개는 숙소 정보를 못 읽어 다시 눌러 주세요`,
+      );
+    } catch (refreshError) {
+      setRefreshNote(
+        refreshError instanceof Error
+          ? refreshError.message
+          : "가격을 다시 확인하지 못했어요",
+      );
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   /* 공유로 들어왔으면 입력 시트를 링크가 채워진 채로 연다 */
   const [stage, setStage] = useState<Stage>(
     shared.length > 0 ? { kind: "input" } : { kind: "closed" },
@@ -340,10 +371,23 @@ export default function BoardPage({
           */}
           <div className="min-w-0">
             <h1 className="truncate text-[22px] font-bold">{board.name}</h1>
-            <p className="mt-1 text-[13px] text-muted-strong">
-              {formatRange(board.startDate, board.endDate)} · 골룸원{" "}
-              {board.headcount}명
-            </p>
+            {isHost ? (
+              <button
+                type="button"
+                onClick={() => router.push(`/room/${code}/schedule`)}
+                className="mt-1 flex min-h-8 items-center gap-1 text-[13px] text-muted-strong active:opacity-60"
+              >
+                {formatRange(board.startDate, board.endDate)} · 골룸원{" "}
+                {board.headcount}명
+                <span aria-hidden>›</span>
+                <span className="sr-only">여행 일정 수정</span>
+              </button>
+            ) : (
+              <p className="mt-1 text-[13px] text-muted-strong">
+                {formatRange(board.startDate, board.endDate)} · 골룸원{" "}
+                {board.headcount}명
+              </p>
+            )}
           </div>
           <button
             type="button"
@@ -353,6 +397,29 @@ export default function BoardPage({
             숙소 추가
           </button>
         </div>
+
+        {/* 골룸원에게는 그리지 않는다 — 눌러도 403 이 될 버튼이다 */}
+        {isHost && staleCount > 0 ? (
+          <div className="mb-3 rounded-2xl border border-accent bg-brand-soft px-4 py-3">
+            <p className="text-[13px] font-bold text-accent">
+              일정이 바뀌어 {staleCount}개 카드의 가격이 예전 기준이에요
+            </p>
+            <button
+              type="button"
+              disabled={refreshing}
+              onClick={() => void refreshPrices()}
+              className="mt-2 min-h-11 rounded-full border border-accent px-3 text-[13px] font-semibold text-accent active:opacity-70 disabled:opacity-50"
+            >
+              {refreshing ? "다시 확인 중…" : "가격 다시 확인"}
+            </button>
+          </div>
+        ) : null}
+
+        {refreshNote ? (
+          <div className="pb-3">
+            <Notice>{refreshNote}</Notice>
+          </div>
+        ) : null}
 
         {/* 후보 목록과 등록은 참여자 전용이다. 초대 링크로 막 들어온 사람에게 길을 알려준다 */}
         {!joined ? (

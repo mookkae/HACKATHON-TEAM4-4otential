@@ -199,6 +199,30 @@ class RoomCandidateTest {
                 QUERY.checkIn(), QUERY.checkOut(), QUERY.guests() + 2))).isTrue();
     }
 
+    // 사이트는 읽혔는데 이 방만 목록에 없다. 일시적인 장애가 아니라
+    // "바뀐 기준으로는 고를 수 없다"는 확인된 사실이라 매진과 같게 다룬다
+    @DisplayName("사라진 방은 예약 마감이 되고 가격이 지워지며 기준이 지금으로 바뀐다")
+    @Test
+    void marksUnavailableForNewQuery() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+        StayQuery changed = StayQuery.of(LocalDate.of(2026, 10, 10), LocalDate.of(2026, 10, 12), 3);
+        String newLink = "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-10-10";
+
+        // when
+        candidate.markUnavailableFor(newLink, changed);
+
+        // then : 카드는 회색으로 그려지고 목록 뒤로 밀린다
+        assertThat(candidate.availability()).isEqualTo(CandidateAvailability.SOLD_OUT);
+
+        // then : 예전 기준 가격이 남아 최신인 척하면 안 된다
+        assertThat(candidate.getPrice()).isNull();
+
+        // then : 기준을 지금으로 적어야 다음 요청에서 또 대상이 되지 않는다
+        assertThat(candidate.isStaleFor(changed)).isFalse();
+        assertThat(candidate.getLinkUrl()).isEqualTo(newLink);
+    }
+
     private RoomCandidate candidate(Long registrantId) {
         ParsedRoom room = room();
 

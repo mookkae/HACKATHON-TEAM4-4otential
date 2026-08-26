@@ -197,6 +197,14 @@ public class RoomCandidate extends BaseTimeEntity {
         this.pricedFor = pricedFor;
     }
 
+    // 가격을 남기면 예전 기준 값이 최신인 척하고, 기준을 안 적으면 다음 요청에서 또 대상이 된다
+    public void markUnavailableFor(String linkUrl, StayQuery pricedFor) {
+        this.linkUrl = linkUrl;
+        this.price = null;
+        this.soldOut = true;
+        this.pricedFor = pricedFor;
+    }
+
     // 지우기 실패와 되살리기 실패는 사용자에게 다른 문장이어야 해서 에러 코드를 받는다
     private void ensureManagedBy(Long userId, Long boardOwnerId, CandidateErrorCode errorCode) {
         if (userId.equals(boardOwnerId) || userId.equals(registrantId)) {

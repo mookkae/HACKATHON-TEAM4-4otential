@@ -498,6 +498,13 @@ export async function joinBoard(
   return board;
 }
 
+export function changeBoardSettings(
+  code: string,
+  input: { startDate: string; endDate: string; headcount: number },
+): Promise<Board> {
+  return api.changeBoardSettings(code, input);
+}
+
 /** 결제수단은 골룸방 하나에 붙는다. 참여자별 선택을 교집합 내던 목과 다른 모델이다 */
 export function changePaymentMethods(
   code: string,
@@ -528,6 +535,12 @@ export async function registerCandidates(
 
 export async function removeCandidate(code: string, candidate: Candidate) {
   await api.removeCandidate(code, candidate.serverId);
+}
+
+export function refreshCandidatePrices(
+  code: string,
+): Promise<{ refreshed: number; remaining: number }> {
+  return api.refreshCandidatePrices(code);
 }
 
 /* ── 댓글 ───────────────────────────────────────────── */

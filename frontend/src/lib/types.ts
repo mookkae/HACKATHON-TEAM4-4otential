@@ -137,6 +137,8 @@ export type ServerCandidate = {
   deleted: boolean;
   /** soldOut 과 deleted 에서 서버가 뽑아 주는 값. 카드를 어떻게 그릴지는 이것 하나로 정한다 */
   availability: Availability;
+  /** 카드의 값이 지금 골룸방 설정이 아닌 날짜·인원으로 조회된 것이라는 뜻이다 */
+  stale: boolean;
   registrant: Registrant;
   registeredAt: string;
   /** 카드의 말풍선 숫자. 후보에 달린 코멘트 수다 */

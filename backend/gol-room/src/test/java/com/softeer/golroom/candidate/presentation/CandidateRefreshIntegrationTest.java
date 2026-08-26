@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.softeer.golroom.candidate.infrastructure.FixturePageLoader;
 import com.softeer.golroom.support.IntegrationTestSupport;
 import jakarta.servlet.http.Cookie;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -29,6 +32,9 @@ import tools.jackson.databind.ObjectMapper;
  * <p>
  * 3. 권한
  * 방장이 아니면 다시 확인할 수 없다
+ * <p>
+ * 4. 사라진 방
+ * 바뀐 일정에 팔지 않는 방이 섞여 있어도 같은 숙소의 나머지 방은 갱신된다
  */
 @DisplayName("후보 가격 다시 확인 통합 테스트")
 @Import(FixturePageLoader.Config.class)
@@ -115,6 +121,66 @@ class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.code").value("NOT_HOST"));
     }
 
+    // 재현된 사실: 같은 숙소 두 장 중 한 장이 바뀐 기준의 방 목록에서 빠지자
+    // 팔고 있는 나머지 한 장까지 갱신되지 않고 refreshed 0 만 돌아왔다
+    @Test
+    @DisplayName("시나리오 4 : 한 방이 사라져도 같은 숙소의 나머지 방은 갱신된다")
+    void scenario4_RefreshesSiblingsWhenOneRoomGone() throws Exception {
+        // given : 같은 숙소에서 두 방을 담고 일정을 하루 미룬다
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerTwoRooms(owner, code);
+        changeSettings(owner, code, "2026-09-07", "2026-09-11");
+        pageLoader.dropFirstRoom();
+
+        // when
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshed").value(2))
+                .andExpect(jsonPath("$.remaining").value(0));
+
+        // then : 두 장 모두 지금 기준이 된다
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.candidates[?(@.stale == true)]").isEmpty())
+                // then : 목록에서 빠진 방은 예약 마감이 되고, 예전 기준 가격이 남지 않는다
+                .andExpect(jsonPath("$.candidates[?(@.availability == 'SOLD_OUT')]").isNotEmpty())
+                .andExpect(jsonPath("$.candidates[?(@.availability == 'SOLD_OUT')].totalWon")
+                        .value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                // then : 팔고 있는 방은 새 날짜로 다시 읽힌다
+                .andExpect(jsonPath("$.candidates[?(@.availability == 'AVAILABLE')].linkUrl")
+                        .value(org.hamcrest.Matchers.contains(
+                                org.hamcrest.Matchers.containsString("checkIn=2026-09-07"))));
+    }
+
+    private void registerTwoRooms(Cookie cookie, String code) throws Exception {
+        List<String> roomIds = previewRoomIds(cookie, code);
+
+        mockMvc.perform(post("/api/boards/" + code + "/candidates")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["%s","%s"]}
+                                """.formatted(YEOGI_URL, roomIds.get(0), roomIds.get(1))))
+                .andExpect(status().isCreated());
+    }
+
+    private List<String> previewRoomIds(Cookie cookie, String code) throws Exception {
+        MvcResult preview = mockMvc.perform(post("/api/boards/" + code + "/candidates/preview")
+                        .cookie(cookie)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"url\":\"" + YEOGI_URL + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        List<String> roomIds = new ArrayList<>();
+        for (JsonNode room : objectMapper.readTree(preview.getResponse().getContentAsString())
+                .get("rooms")) {
+            roomIds.add(room.get("externalRoomId").asString());
+        }
+        return roomIds;
+    }
+
     private void changeSettings(Cookie cookie, String code, String start, String end)
             throws Exception {
         mockMvc.perform(put("/api/boards/" + code + "/settings")
@@ -127,14 +193,7 @@ class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
     }
 
     private long registerFirstRoom(Cookie cookie, String code) throws Exception {
-        MvcResult preview = mockMvc.perform(post("/api/boards/" + code + "/candidates/preview")
-                        .cookie(cookie)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"url\":\"" + YEOGI_URL + "\"}"))
-                .andExpect(status().isOk())
-                .andReturn();
-        String roomId = objectMapper.readTree(preview.getResponse().getContentAsString())
-                .get("rooms").get(0).get("externalRoomId").asString();
+        String roomId = previewRoomIds(cookie, code).getFirst();
 
         MvcResult created = mockMvc.perform(post("/api/boards/" + code + "/candidates")
                         .cookie(cookie)

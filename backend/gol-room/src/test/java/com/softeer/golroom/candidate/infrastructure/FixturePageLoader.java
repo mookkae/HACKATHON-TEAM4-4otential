@@ -17,12 +17,21 @@ public class FixturePageLoader extends HttpPageLoader {
     // 숙소 사이트가 응답하지 않는 상황을 만들 때 켠다
     private boolean failing;
 
+    // 조회 기준이 바뀌면 플랫폼이 주는 방 목록 자체가 달라진다.
+    // 담아둔 방이 그 목록에서 빠진 상황을 만들 때 켠다
+    private boolean roomGone;
+
     public void failNextReads() {
         this.failing = true;
     }
 
+    public void dropFirstRoom() {
+        this.roomGone = true;
+    }
+
     public void reset() {
         this.failing = false;
+        this.roomGone = false;
     }
 
     @Override
@@ -38,7 +47,9 @@ public class FixturePageLoader extends HttpPageLoader {
         String path = url.getPath();
 
         if (host.contains("yeogi") || host.contains("goodchoice")) {
-            return "fixtures/yeogi-49688.html";
+            return roomGone
+                    ? "fixtures/yeogi-49688-room-gone.html"
+                    : "fixtures/yeogi-49688.html";
         }
         if (host.contains("yanolja")) {
             return "fixtures/yanolja-3000775.html";

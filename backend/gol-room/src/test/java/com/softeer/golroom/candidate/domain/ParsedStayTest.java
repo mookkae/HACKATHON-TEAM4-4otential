@@ -36,6 +36,19 @@ class ParsedStayTest {
                 .hasMessageContaining("선택한 방을 찾을 수 없습니다");
     }
 
+    // 조회 기준이 바뀌면 플랫폼이 주는 방 목록 자체가 달라진다.
+    // 실제로 9/25~9/27 은 24개, 10/10~10/12 는 23개였고 그 사이에서 한 방이 빠졌다
+    @DisplayName("목록에 없는 방을 찾으면 비어 있다")
+    @Test
+    void findRoomIsEmptyWhenRoomGone() {
+        // given
+        ParsedStay stay = stay();
+
+        // when & then
+        assertThat(stay.findRoom("999999")).isEmpty();
+        assertThat(stay.findRoom("752892")).isPresent();
+    }
+
     private ParsedStay stay() {
         return new ParsedStay("스카이베이호텔 경포", "강원 강릉시", "해변 도보 5분",
                 37.8, 128.9, "https://img/stay.jpg", List.of("수영장"),

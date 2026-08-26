@@ -16,6 +16,7 @@ import com.softeer.golroom.comment.application.CommentQueryService;
 import com.softeer.golroom.common.exception.BusinessException;
 import com.softeer.golroom.vote.application.VoteQueryService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Service;
@@ -24,12 +25,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.LinkedHashMap;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -104,49 +104,41 @@ public class RoomCandidateService {
         BoardInfo board = boardService.findOngoingAsHost(code, userId);
         StayQuery query = stayQuery(board);
 
-        List<RoomCandidate> stale = candidateRepository.findAllByBoardCodeAndDeletedFalse(code)
-                .stream()
-                .filter(candidate -> candidate.isStaleFor(query))
-                .toList();
+        List<StayCandidates> groups = StayCandidates.groupStale(
+                candidateRepository.findAllByBoardCodeAndDeletedFalse(code), query);
 
         Instant deadline = Instant.now().plus(REFRESH_BUDGET);
         int refreshed = 0;
-        for (List<RoomCandidate> sameStay : groupByStay(stale).values()) {
+        int untouched = 0;
+        for (StayCandidates group : groups) {
             if (Instant.now().isAfter(deadline)) {
-                break;
+                untouched += group.size();
+                continue;
             }
-            refreshed += refreshSameStay(sameStay, query);
+            int handled = refreshGroup(group, query);
+            refreshed += handled;
+            untouched += group.size() - handled;
         }
-        return new RefreshResult(refreshed, stale.size() - refreshed);
+        return new RefreshResult(refreshed, untouched);
     }
 
-    // 같은 숙소의 다른 방이 여러 장이면 사이트는 한 번만 읽으면 된다
-    private Map<String, List<RoomCandidate>> groupByStay(List<RoomCandidate> candidates) {
-        Map<String, List<RoomCandidate>> grouped = new LinkedHashMap<>();
-        for (RoomCandidate candidate : candidates) {
-            String key = candidate.getPlatform() + ":" + candidate.getExternalStayId();
-            grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(candidate);
-        }
-        return grouped;
-    }
-
-    // 읽지 못한 숙소는 값도 기준도 건드리지 않는다. 다음에 다시 대상이 되어야 한다.
-    // 여기서 매진이나 삭제로 바꾸면 일시적인 장애를 영구적인 사실로 굳히는 셈이다
-    private int refreshSameStay(List<RoomCandidate> candidates, StayQuery query) {
-        RoomCandidate first = candidates.getFirst();
-        AccommodationLink link = new AccommodationLink(first.getPlatform(), first.getExternalStayId());
-
+    // try 는 사이트를 읽는 데까지만 씌운다. 반영까지 감싸면 방 하나가 목록에서 빠진 것이
+    // 숙소 전체의 실패가 되고, 앞서 바뀐 카드는 커밋된 채로 남는다
+    private int refreshGroup(StayCandidates group, StayQuery query) {
+        ParsedStay stay;
+        String linkUrl;
         try {
-            AccommodationReader reader = readers.of(link.platform());
-            ParsedStay stay = reader.read(link, query);
-            String linkUrl = reader.url(link, query).toString();
-
-            candidates.forEach(candidate -> candidate.refresh(
-                    stay, stay.roomOf(candidate.getExternalRoomId()), linkUrl, query));
-            return candidates.size();
+            AccommodationReader reader = readers.of(group.link().platform());
+            stay = reader.read(group.link(), query);
+            linkUrl = reader.url(group.link(), query).toString();
         } catch (BusinessException exception) {
+            // 매진이나 삭제로 바꾸면 일시적인 장애를 영구적인 사실로 굳힌다. 손대지 않으면 다음에 다시 대상이 된다.
+            // 실패가 200 에 remaining 으로만 실려 나가므로 로그가 유일한 흔적이다
+            log.warn("숙소를 다시 읽지 못해 후보 {}장을 건너뜁니다. link={}, query={}",
+                    group.size(), group.link(), query, exception);
             return 0;
         }
+        return group.refreshFrom(stay, linkUrl, query);
     }
 
     @Transactional

@@ -319,11 +319,13 @@ export function Stepper({
   onChange,
   min = 1,
   max = 20,
+  disabled = false,
 }: {
   value: number;
   onChange: (value: number) => void;
   min?: number;
   max?: number;
+  disabled?: boolean;
 }) {
   /*
    * 테두리는 숫자 칸에만 있다. 폭을 다 쓰는 상자로 두면 옆의 입력칸과 같은 무게로 보여
@@ -334,8 +336,9 @@ export function Stepper({
       <button
         type="button"
         aria-label="인원 줄이기"
+        disabled={disabled}
         onClick={() => onChange(Math.max(min, value - 1))}
-        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface"
+        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface disabled:text-line"
       >
         −
       </button>
@@ -345,8 +348,9 @@ export function Stepper({
       <button
         type="button"
         aria-label="인원 늘리기"
+        disabled={disabled}
         onClick={() => onChange(Math.min(max, value + 1))}
-        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface"
+        className="size-11 rounded-full text-xl text-muted-strong active:bg-surface disabled:text-line"
       >
         +
       </button>

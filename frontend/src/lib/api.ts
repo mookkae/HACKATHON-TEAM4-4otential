@@ -107,6 +107,17 @@ export function joinBoard(code: string, nickname: string): Promise<Board> {
   });
 }
 
+/** 방장만 부를 수 있다. 투표가 진행 중이면 서버가 거절한다 — 표의 전제인 가격이 바뀌기 때문이다 */
+export function changeBoardSettings(
+  code: string,
+  input: { startDate: string; endDate: string; headcount: number },
+): Promise<Board> {
+  return request<Board>(`/boards/${code}/settings`, {
+    method: "PUT",
+    body: input,
+  });
+}
+
 /** 부분 수정이 아니라 화면이 보여준 체크 상태 전체로 갈아끼운다 */
 export function changePaymentMethods(
   code: string,
@@ -224,6 +235,16 @@ export async function fetchCandidates(code: string): Promise<ServerCandidate[]> 
     all.push(...received.candidates);
     if (!received.hasNext) return all;
   }
+}
+
+/** remaining 은 숙소를 읽지 못해 손대지 않은 카드 수다 — 다시 부르면 그 카드가 또 대상이 된다 */
+export function refreshCandidatePrices(
+  code: string,
+): Promise<{ refreshed: number; remaining: number }> {
+  return request<{ refreshed: number; remaining: number }>(
+    `/boards/${code}/candidates/refresh`,
+    { method: "POST" },
+  );
 }
 
 export function removeCandidate(code: string, id: number): Promise<void> {
