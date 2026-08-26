@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
 /*
  * 앱처럼 보이게 만드는 것은 장식이 아니라 구조다.
@@ -129,6 +129,48 @@ export function FloatingAction({
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * 잠깐 떴다 사라지는 알림.
+ *
+ * Notice 와 달리 레이아웃을 차지하지 않는다 — 문서 흐름에 끼우면 뜨고 사라질 때마다
+ * 아래 목록이 밀렸다 당겨진다. 이미 일어난 일을 알려줄 뿐 사용자가 할 일이 없는 문구는 여기로 온다.
+ *
+ * 1초는 한 문장을 겨우 읽는 시간이다. 여기 담는 문구는 짧게 쓰고,
+ * 놓쳐도 화면을 보면 알 수 있는 것만 담는다.
+ *
+ * Screen 이 relative 라 기기 프레임 안에 붙는다. fixed 를 쓰면 프레임 바깥으로 나간다.
+ */
+export function Toast({
+  message,
+  onDone,
+  duration = 1000,
+}: {
+  message: string | null;
+  onDone: () => void;
+  duration?: number;
+}) {
+  useEffect(() => {
+    if (message === null) return;
+    const timer = window.setTimeout(onDone, duration);
+    return () => window.clearTimeout(timer);
+  }, [message, onDone, duration]);
+
+  if (message === null) return null;
+
+  return (
+    <div
+      role="status"
+      className="
+        pointer-events-none absolute inset-x-5 z-40
+        bottom-[calc(env(safe-area-inset-bottom)+1.5rem)]
+        rounded-xl bg-foreground/90 px-4 py-3 text-center text-[13px] text-background shadow-lg
+      "
+    >
+      {message}
+    </div>
   );
 }
 

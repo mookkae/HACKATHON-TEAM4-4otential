@@ -158,6 +158,12 @@ export type ServerCandidate = {
   stale: boolean;
   registrant: Registrant;
   registeredAt: string;
+  /**
+   * 이 카드를 숙소 사이트에서 마지막으로 읽은 시각.
+   * 다시 확인에 실패한 카드는 값과 함께 이 시각도 그대로라, 화면의 "3일 전 확인" 이 곧 실패 표시가 된다.
+   * 서버가 이 필드를 내리기 전에는 오지 않으므로 없을 때는 registeredAt 으로 대신한다.
+   */
+  checkedAt?: string | null;
   /** 카드의 말풍선 숫자. 후보에 달린 코멘트 수다 */
   commentCount: number;
 };

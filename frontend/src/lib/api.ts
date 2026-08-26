@@ -195,6 +195,13 @@ export type CandidatePage = {
   size: number;
   totalElements: number;
   hasNext: boolean;
+  /**
+   * 다시 확인 잠금 상태. 누르지 않은 사람도 회색 버튼과 남은 시간을 봐야 하므로 목록에 함께 실린다.
+   * 따로 부르게 하면 3초마다 도는 폴링이 두 배가 된다.
+   * 아직 아무도 누르지 않은 방은 둘 다 없다.
+   */
+  nextRefreshableAt?: string | null;
+  lastRefreshedBy?: string | null;
 };
 
 export type CandidateListParams = {
@@ -237,14 +244,19 @@ export async function fetchCandidates(code: string): Promise<ServerCandidate[]> 
   }
 }
 
-/** remaining 은 숙소를 읽지 못해 손대지 않은 카드 수다 — 다시 부르면 그 카드가 또 대상이 된다 */
-export function refreshCandidatePrices(
-  code: string,
-): Promise<{ refreshed: number; remaining: number }> {
-  return request<{ refreshed: number; remaining: number }>(
-    `/boards/${code}/candidates/refresh`,
-    { method: "POST" },
-  );
+export type RefreshResult = {
+  refreshed: number;
+  /** 읽지 못했거나 값이 미심쩍어 손대지 않은 카드 수다 — 다음에 부르면 그 카드가 먼저 대상이 된다 */
+  remaining: number;
+  nextRefreshableAt?: string | null;
+  lastRefreshedBy?: string | null;
+};
+
+/** 방 참여자 누구나 부를 수 있다. 방 단위 쿨다운 안이면 서버가 409 로 거절한다 */
+export function refreshCandidatePrices(code: string): Promise<RefreshResult> {
+  return request<RefreshResult>(`/boards/${code}/candidates/refresh`, {
+    method: "POST",
+  });
 }
 
 export function removeCandidate(code: string, id: number): Promise<void> {

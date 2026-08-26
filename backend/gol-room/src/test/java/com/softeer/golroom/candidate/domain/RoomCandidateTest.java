@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.softeer.golroom.common.exception.BusinessException;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -89,7 +90,7 @@ class RoomCandidateTest {
         RoomCandidate candidate = candidate(MEMBER_ID);
 
         // when & then
-        assertThatThrownBy(() -> candidate.restore(MEMBER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY))
+        assertThatThrownBy(() -> candidate.restore(MEMBER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 등록된 숙소");
     }
@@ -104,7 +105,7 @@ class RoomCandidateTest {
         candidate.remove(MEMBER_ID, OWNER_ID);
 
         // when & then
-        assertThatThrownBy(() -> candidate.restore(STRANGER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY))
+        assertThatThrownBy(() -> candidate.restore(STRANGER_ID, OWNER_ID, stay(), room(), LINK_URL, QUERY, null))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("되살릴 수 있습니다");
     }
@@ -120,7 +121,7 @@ class RoomCandidateTest {
         ParsedRoom cheaper = room(180_000L);
 
         // when : 방장이 되살려도 등록자는 바뀌지 않는다
-        candidate.restore(OWNER_ID, OWNER_ID, stay(cheaper), cheaper, LINK_URL, QUERY);
+        candidate.restore(OWNER_ID, OWNER_ID, stay(cheaper), cheaper, LINK_URL, QUERY, null);
 
         // then
         assertThat(candidate.isDeleted()).isFalse();
@@ -210,7 +211,7 @@ class RoomCandidateTest {
         String newLink = "https://www.yeogi.com/domestic-accommodations/49688?checkIn=2026-10-10";
 
         // when
-        candidate.markUnavailableFor(newLink, changed);
+        candidate.markUnavailableFor(newLink, changed, null);
 
         // then : 카드는 회색으로 그려지고 목록 뒤로 밀린다
         assertThat(candidate.availability()).isEqualTo(CandidateAvailability.SOLD_OUT);
@@ -221,6 +222,52 @@ class RoomCandidateTest {
         // then : 기준을 지금으로 적어야 다음 요청에서 또 대상이 되지 않는다
         assertThat(candidate.isStaleFor(changed)).isFalse();
         assertThat(candidate.getLinkUrl()).isEqualTo(newLink);
+    }
+
+    // 파싱 실패는 예외로 걸러지지만 "그럴듯한 오답" 은 안 걸러진다.
+    // 사이트가 마크업을 바꾸면 0원이나 자릿수가 어긋난 값이 그대로 카드에 박힌다
+    @DisplayName("값이 미심쩍으면 그 값으로 덮지 않는다")
+    @Test
+    void rejectsImplausibleValues() {
+        // given : 24만 2천원짜리 카드
+        RoomCandidate candidate = candidate(MEMBER_ID);
+
+        // when & then : 자릿수가 어긋난 값과 0원은 받지 않는다
+        assertThat(candidate.accepts(plainRoom(3_000_000L))).isFalse();
+        assertThat(candidate.accepts(plainRoom(0L))).isFalse();
+
+        // then : 있을 법한 변동은 받는다 — 이것까지 막으면 기능이 아무 일도 하지 않는다
+        assertThat(candidate.accepts(plainRoom(268_000L))).isTrue();
+    }
+
+    // 실패를 따로 저장하지 않는다. 성공한 카드만 시각이 올라가므로
+    // 화면의 "3일 전 확인" 이 곧 "이 카드는 못 읽었다" 가 된다
+    @DisplayName("값을 갈아끼운 카드만 확인 시각이 올라간다")
+    @Test
+    void stampsCheckedAtOnlyWhenRefreshed() {
+        // given
+        RoomCandidate candidate = candidate(MEMBER_ID);
+        LocalDateTime checkedAt = LocalDateTime.of(2026, 9, 1, 14, 30);
+
+        // then : 등록만 한 카드는 아직 다시 읽은 적이 없다
+        assertThat(candidate.getCheckedAt()).isNull();
+
+        // when
+        ParsedRoom room = room(268_000L);
+        candidate.refresh(stay(room), room, LINK_URL, QUERY, checkedAt);
+
+        // then
+        assertThat(candidate.getCheckedAt()).isEqualTo(checkedAt);
+        assertThat(candidate.getPrice().totalWon()).isEqualTo(268_000L);
+    }
+
+    // 정가가 없는 방이다. room(long) 은 정가 55만원이 고정이라 총액을 그보다 올리면 만들 수 없다
+    private ParsedRoom plainRoom(long totalWon) {
+        return new ParsedRoom("752891", "스탠다드 더블",
+                new RoomPrice(totalWon, null),
+                new CheckInOut("15:00", LocalTime.of(15, 0), "11:00", LocalTime.of(11, 0)),
+                new CancellationPolicy(true, "무료취소 - 9월 3일 23:59까지"),
+                "7% 쿠폰 적용가", false, "https://img.example.com/room.jpg");
     }
 
     private RoomCandidate candidate(Long registrantId) {

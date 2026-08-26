@@ -154,6 +154,14 @@ export function CandidateCard({
         <span className="min-w-0 truncate">
           {candidate.registrant.nickname} 등록 ·{" "}
           {formatSince(candidate.registeredAt)}
+          {/*
+            다시 확인에 실패한 카드는 값과 함께 이 시각도 그대로다.
+            그래서 실패를 따로 표시하지 않아도 "3일 전 확인" 이 그 역할을 한다.
+            한 번도 다시 확인하지 않았으면 등록 시각과 같은 말이라 적지 않는다.
+          */}
+          {candidate.checkedAt
+            ? ` · ${formatSince(candidate.checkedAt)} 확인`
+            : ""}
         </span>
       </div>
 

@@ -102,7 +102,7 @@ public class RoomCandidateController {
     public ResponseEntity<RefreshResponse> refresh(@PathVariable String code,
                                                    @CurrentUser UserIdentity identity) {
         return ResponseEntity.ok(
-                RefreshResponse.from(candidateService.refreshStale(code, identity.id())));
+                RefreshResponse.from(candidateService.refreshAll(code, identity.id())));
     }
 
     @DeleteMapping("/{candidateId}")

@@ -1,8 +1,9 @@
 package com.softeer.golroom.candidate.application.dto;
 
-// remaining 은 다시 읽지 못해 여전히 예전 기준인 카드 수다
+// 손대지 않은 카드는 확인 시각도 그대로라 다음 새로고침에서 먼저 대상이 된다
 public record RefreshResult(
         int refreshed,
-        int remaining
+        int remaining,
+        RefreshStatusInfo status
 ) {
 }

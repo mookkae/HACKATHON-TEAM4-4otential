@@ -14,7 +14,8 @@ public enum CandidateErrorCode implements ErrorCode {
     CANDIDATE_NOT_FOUND(HttpStatus.NOT_FOUND, "후보를 찾을 수 없습니다."),
     NOT_REMOVABLE(HttpStatus.FORBIDDEN, "올린 사람과 방장만 후보를 지울 수 있습니다."),
     NOT_RESTORABLE(HttpStatus.FORBIDDEN, "올린 사람과 방장만 지워진 후보를 되살릴 수 있습니다."),
-    CANDIDATE_LOCKED_BY_VOTE(HttpStatus.CONFLICT, "투표가 진행 중이라 후보를 지울 수 없습니다.");
+    CANDIDATE_LOCKED_BY_VOTE(HttpStatus.CONFLICT, "투표가 진행 중이라 후보를 지울 수 없습니다."),
+    REFRESH_COOLDOWN(HttpStatus.CONFLICT, "방금 다시 확인했어요. 잠시 뒤 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

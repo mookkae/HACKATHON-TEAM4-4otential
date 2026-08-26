@@ -24,6 +24,13 @@ public interface RoomCandidateRepository extends JpaRepository<RoomCandidate, Lo
 
     List<RoomCandidate> findAllByBoardCodeAndDeletedFalse(String boardCode);
 
+    // 못 읽은 카드가 다음번 앞줄에 서도록 오래된 것부터 읽는다
+    List<RoomCandidate> findAllByBoardCodeAndDeletedFalseOrderByCheckedAtAsc(String boardCode);
+
+    // 사이트를 읽은 뒤 짧은 트랜잭션 안에서 다시 조회하는 데 쓴다
+    List<RoomCandidate> findAllByBoardCodeAndPlatformAndExternalStayIdAndDeletedFalse(
+            String boardCode, Platform platform, String externalStayId);
+
     List<RoomCandidate> findAllByBoardCodeAndIdIn(String boardCode, Collection<Long> ids);
 
     // 조건을 넘기지 않으면 그 조건은 없는 것으로 본다. 조합마다 메서드를 두면 여덟 개가 된다.

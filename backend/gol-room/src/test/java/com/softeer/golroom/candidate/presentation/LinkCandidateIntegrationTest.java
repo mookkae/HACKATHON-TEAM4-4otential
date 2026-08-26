@@ -297,6 +297,49 @@ class LinkCandidateIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.candidates.length()").value(1));
     }
 
+    // 재현된 사실: 방 하나가 목록에서 빠지자 멀쩡한 나머지까지 저장되지 않고 400 만 돌아왔다
+    @DisplayName("고른 방 하나가 목록에서 빠져도 나머지는 담긴다")
+    @Test
+    void registersRemainingRoomsWhenOneRoomMissing() throws Exception {
+        // given : 실제로 있는 방 둘과 없는 방 하나를 함께 고른다
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        List<String> roomIds = previewRoomIds(owner, code);
+
+        // when
+        mockMvc.perform(post("/api/boards/" + code + "/candidates")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["%s","%s","999999999"]}
+                                """.formatted(YEOGI_URL, roomIds.get(0), roomIds.get(1))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        // then
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
+                .andExpect(jsonPath("$.candidates.length()").value(2));
+    }
+
+    // 하나도 담기지 않았는데 성공이라고 하면 사용자는 담긴 줄 알고 목록을 찾는다
+    @DisplayName("고른 방이 전부 목록에 없으면 거절한다")
+    @Test
+    void rejectsWhenEveryRoomMissing() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+
+        // when & then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates")
+                        .cookie(owner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"url":"%s","roomIds":["999999998","999999999"]}
+                                """.formatted(YEOGI_URL)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ROOM_NOT_FOUND"));
+    }
+
     // 지워진 카드가 목록에 흐리게 남아 있으므로, 같은 방을 다시 올리는 것은
     // 새 카드를 만드는 게 아니라 그 카드를 되살리는 일이다
     @Test

@@ -35,6 +35,7 @@ public record CandidateResponse(
         boolean stale,
         RegistrantResponse registrant,
         LocalDateTime registeredAt,
+        LocalDateTime checkedAt,
         long commentCount
 ) {
     public static CandidateResponse from(CandidateInfo info) {
@@ -49,7 +50,7 @@ public record CandidateResponse(
                 info.amenities(), info.benefit(), info.soldOut(),
                 info.deleted(), info.availability(), info.stale(),
                 new RegistrantResponse(info.registrant().userId(), info.registrant().nickname()),
-                info.registeredAt(), info.commentCount());
+                info.registeredAt(), info.checkedAt(), info.commentCount());
     }
 
     public record RegistrantResponse(Long userId, String nickname) {}

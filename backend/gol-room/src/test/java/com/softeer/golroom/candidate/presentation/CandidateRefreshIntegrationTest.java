@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.softeer.golroom.candidate.infrastructure.FixturePageLoader;
 import com.softeer.golroom.support.IntegrationTestSupport;
+import com.softeer.golroom.support.MutableClock;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,13 +32,19 @@ import tools.jackson.databind.ObjectMapper;
  * 숙소 사이트가 응답하지 않으면 값을 건드리지 않고 예전 기준으로 남긴다
  * <p>
  * 3. 권한
- * 방장이 아니면 다시 확인할 수 없다
+ * 방 참여자면 누구나 다시 확인할 수 있고, 참여하지 않은 사람은 할 수 없다
+ * <p>
+ * 5. 투표 잠금
+ * 투표가 열려 있는 동안에는 다시 확인할 수 없다
+ * <p>
+ * 6. 쿨다운
+ * 방 단위로 잠기고, 잠긴 동안에는 숙소 사이트를 읽지 않는다
  * <p>
  * 4. 사라진 방
  * 바뀐 일정에 팔지 않는 방이 섞여 있어도 같은 숙소의 나머지 방은 갱신된다
  */
 @DisplayName("후보 가격 다시 확인 통합 테스트")
-@Import(FixturePageLoader.Config.class)
+@Import({FixturePageLoader.Config.class, MutableClock.Config.class})
 class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
 
     private static final String COOKIE_NAME = "gr_uid";
@@ -52,9 +59,15 @@ class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
     @Autowired
     private FixturePageLoader pageLoader;
 
+    @Autowired
+    private MutableClock clock;
+
+    // 빈은 테스트마다 새로 만들어지지 않는다. 옮겨 둔 시각을 되돌리지 않으면
+    // 다음 테스트가 지난 날짜로 방을 만들지 못해 줄줄이 깨진다
     @BeforeEach
     void resetLoader() {
         pageLoader.reset();
+        clock.reset();
     }
 
     @Test
@@ -98,27 +111,137 @@ class CandidateRefreshIntegrationTest extends IntegrationTestSupport {
                 .andExpect(jsonPath("$.refreshed").value(0))
                 .andExpect(jsonPath("$.remaining").value(1));
 
-        // then : 다음에 다시 눌렀을 때 또 대상이 되어야 하므로 기준도 값도 그대로다
+        // then : 다음에 다시 눌렀을 때 또 대상이 되어야 하므로 기준도 값도 그대로다.
+        // 확인 시각도 올라가지 않아 화면이 "3일 전 확인" 으로 실패를 드러낸다
         mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(owner))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.candidates[0].stale").value(true))
+                .andExpect(jsonPath("$.candidates[0].checkedAt").doesNotExist())
                 .andExpect(jsonPath("$.candidates[0].linkUrl")
                         .value(org.hamcrest.Matchers.containsString("checkIn=2026-09-06")));
     }
 
+    // 방값과 예약 현황은 방장만 궁금한 것이 아니다.
+    // 요청 수의 상한은 권한이 아니라 방 단위 쿨다운이 맡는다
     @Test
-    @DisplayName("시나리오 3 : 방장이 아니면 가격을 다시 확인할 수 없다")
-    void scenario3_OnlyHostCanRefresh() throws Exception {
+    @DisplayName("시나리오 3 : 골룸원도 다시 확인할 수 있다")
+    void scenario3_MemberCanRefresh() throws Exception {
         // given
         Cookie owner = register("김골룸");
         String code = createBoard(owner);
+        registerFirstRoom(owner, code);
         Cookie member = register("최화진");
         join(member, code, "최화진");
 
         // when & then
         mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshed").value(1));
+    }
+
+    // 초대 링크만 열어 본 사람에게 열어 주면, 참여하지 않고도
+    // 우리 방 이름으로 외부 사이트를 읽게 만들 수 있다
+    @Test
+    @DisplayName("시나리오 5 : 참여하지 않은 사람은 다시 확인할 수 없다")
+    void scenario5_StrangerCannotRefresh() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        Cookie stranger = register("남남");
+
+        // when & then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(stranger))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("NOT_HOST"));
+                .andExpect(jsonPath("$.code").value("NOT_A_MEMBER"));
+    }
+
+    // 후보 삭제와 일정 변경을 투표 중에 막는 것과 같은 이유다 —
+    // 표를 던진 근거가 표를 던진 뒤에 바뀌면 안 되는데, 새로고침은 가격 자체를 바꾼다
+    @Test
+    @DisplayName("시나리오 6 : 투표가 열려 있으면 다시 확인할 수 없다")
+    void scenario6_LockedByOpenVote() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        mockMvc.perform(post("/api/boards/" + code + "/votes").cookie(owner))
+                .andExpect(status().isCreated());
+
+        // when & then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CANDIDATE_LOCKED_BY_VOTE"));
+    }
+
+    // 방 사람 넷이 각자 눌러도 숙소 사이트는 한 번만 읽힌다
+    @Test
+    @DisplayName("시나리오 7 : 쿨다운 안에는 거절하고 사이트를 읽지 않는다")
+    void scenario7_RejectsWithinCooldown() throws Exception {
+        // given : 방장이 한 번 눌렀다
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        Cookie member = register("최화진");
+        join(member, code, "최화진");
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+
+        // when : 사이트를 읽는다면 여기서 읽기 실패가 응답에 드러난다
+        pageLoader.failNextReads();
+
+        // then : 쿨다운에서 먼저 막혀 사이트까지 가지 않는다
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(member))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("REFRESH_COOLDOWN"));
+    }
+
+    // 거절만 검증하면 영영 잠기는 구현도 통과한다. 열리는 쪽을 함께 못 박는다
+    @Test
+    @DisplayName("시나리오 8 : 쿨다운이 지나면 다시 읽는다")
+    void scenario8_OpensAfterCooldown() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+
+        // when : 하루 뒤로 옮긴다. 방 일정이 아직 끝나지 않은 날이어야 조회가 막히지 않는다
+        clock.moveTo(java.time.LocalDate.of(2026, 9, 2));
+
+        // then
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshed").value(1));
+    }
+
+    // 누르지 않고 들어온 사람도 잠긴 것을 봐야 한다. 없으면 눌러야만 알 수 있다
+    @Test
+    @DisplayName("시나리오 9 : 목록에 다음 가능 시각과 카드별 확인 시각이 실린다")
+    void scenario9_ListCarriesRefreshStatus() throws Exception {
+        // given
+        Cookie owner = register("김골룸");
+        String code = createBoard(owner);
+        registerFirstRoom(owner, code);
+        Cookie member = register("최화진");
+        join(member, code, "최화진");
+
+        // when : 아직 아무도 누르지 않았다
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextRefreshableAt").doesNotExist())
+                .andExpect(jsonPath("$.lastRefreshedBy").doesNotExist())
+                .andExpect(jsonPath("$.candidates[0].checkedAt").doesNotExist());
+
+        mockMvc.perform(post("/api/boards/" + code + "/candidates/refresh").cookie(owner))
+                .andExpect(status().isOk());
+
+        // then : 누르지 않은 사람의 목록에도 실린다
+        mockMvc.perform(get("/api/boards/" + code + "/candidates").cookie(member))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nextRefreshableAt").exists())
+                .andExpect(jsonPath("$.lastRefreshedBy").value("김골룸"))
+                .andExpect(jsonPath("$.candidates[0].checkedAt").exists());
     }
 
     // 재현된 사실: 같은 숙소 두 장 중 한 장이 바뀐 기준의 방 목록에서 빠지자

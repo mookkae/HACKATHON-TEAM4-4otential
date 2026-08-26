@@ -37,6 +37,7 @@ public record CandidateInfo(
         boolean stale,
         RegistrantInfo registrant,
         LocalDateTime registeredAt,
+        LocalDateTime checkedAt,
         long commentCount
 ) {
     // 방금 만든 후보에는 코멘트가 아직 없다
@@ -77,6 +78,7 @@ public record CandidateInfo(
                 candidate.isStaleFor(board.stayQuery()),
                 new RegistrantInfo(registrantId, board.nicknameOf(registrantId)),
                 candidate.getCreatedAt(),
+                candidate.getCheckedAt(),
                 commentCount);
     }
 

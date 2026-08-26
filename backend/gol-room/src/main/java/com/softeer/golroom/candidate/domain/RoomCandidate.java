@@ -17,6 +17,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
@@ -77,6 +78,9 @@ public class RoomCandidate extends BaseTimeEntity {
     @Column(nullable = false, length = 1000)
     private String linkUrl;
 
+    // updatedAt 으로 대신할 수 없다 — 후보를 지우거나 되살릴 때도 올라가 "언제 읽었나" 와 어긋난다
+    private LocalDateTime checkedAt;
+
     // 두 컬럼이 모두 null 이면 Hibernate 가 이 필드를 null 로 돌려준다
     @Embedded
     @AttributeOverride(name = "totalWon", column = @Column(name = "total_won"))
@@ -133,7 +137,8 @@ public class RoomCandidate extends BaseTimeEntity {
         candidate.externalStayId = link.stayId();
         candidate.externalRoomId = room.externalRoomId();
         candidate.registrantId = registrantId;
-        candidate.refresh(stay, room, linkUrl, pricedFor);
+        // 화면이 "최화진 등록 · 방금 전" 을 이미 그려서 확인 시각까지 적으면 같은 순간이 두 번 나온다
+        candidate.refresh(stay, room, linkUrl, pricedFor, null);
         return candidate;
     }
 
@@ -163,12 +168,12 @@ public class RoomCandidate extends BaseTimeEntity {
 
     // 되살리기는 새 등록이 아니라 원상복구다. 등록자와 등록 시각(createdAt)은 건드리지 않는다
     public void restore(Long userId, Long boardOwnerId, ParsedStay stay, ParsedRoom room,
-                        String linkUrl, StayQuery pricedFor) {
+                        String linkUrl, StayQuery pricedFor, LocalDateTime checkedAt) {
         if (!deleted) {
             throw new BusinessException(CandidateErrorCode.DUPLICATE_CANDIDATE);
         }
         ensureManagedBy(userId, boardOwnerId, CandidateErrorCode.NOT_RESTORABLE);
-        refresh(stay, room, linkUrl, pricedFor);
+        refresh(stay, room, linkUrl, pricedFor, checkedAt);
         this.deleted = false;
     }
 
@@ -178,7 +183,35 @@ public class RoomCandidate extends BaseTimeEntity {
         return pricedFor == null || !pricedFor.equals(current);
     }
 
-    public void refresh(ParsedStay stay, ParsedRoom room, String linkUrl, StayQuery pricedFor) {
+    private static final int IMPLAUSIBLE_MULTIPLE = 10;
+
+    // 사이트가 마크업을 바꾸면 파싱은 성공한 채로 값만 틀릴 수 있다.
+    // 그럴듯한 오답으로 덮으면 예전 값이 사라져 되돌릴 방법이 없어, 확신이 없으면 손대지 않는다
+    public boolean accepts(ParsedRoom room) {
+        if (room.name() == null || room.name().isBlank()) {
+            return false;
+        }
+        if (room.soldOut()) {
+            return true;
+        }
+        return isPlausiblePrice(room.price() == null ? null : room.price().totalWon());
+    }
+
+    private boolean isPlausiblePrice(Long incoming) {
+        if (incoming == null || incoming <= 0) {
+            return false;
+        }
+        // 막으면 품절이던 카드(가격 없음)가 영영 되살아나지 못한다
+        if (price == null || price.totalWon() == null || price.totalWon() == 0) {
+            return true;
+        }
+        long before = price.totalWon();
+        return incoming <= before * IMPLAUSIBLE_MULTIPLE
+                && incoming * IMPLAUSIBLE_MULTIPLE >= before;
+    }
+
+    public void refresh(ParsedStay stay, ParsedRoom room, String linkUrl, StayQuery pricedFor,
+                        LocalDateTime checkedAt) {
         this.stayName = stay.name();
         this.roomName = room.name();
         this.address = stay.address();
@@ -195,14 +228,16 @@ public class RoomCandidate extends BaseTimeEntity {
         this.benefit = room.benefit();
         this.soldOut = room.soldOut();
         this.pricedFor = pricedFor;
+        this.checkedAt = checkedAt;
     }
 
     // 가격을 남기면 예전 기준 값이 최신인 척하고, 기준을 안 적으면 다음 요청에서 또 대상이 된다
-    public void markUnavailableFor(String linkUrl, StayQuery pricedFor) {
+    public void markUnavailableFor(String linkUrl, StayQuery pricedFor, LocalDateTime checkedAt) {
         this.linkUrl = linkUrl;
         this.price = null;
         this.soldOut = true;
         this.pricedFor = pricedFor;
+        this.checkedAt = checkedAt;
     }
 
     // 지우기 실패와 되살리기 실패는 사용자에게 다른 문장이어야 해서 에러 코드를 받는다

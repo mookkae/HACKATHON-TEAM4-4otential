@@ -13,6 +13,7 @@ import {
   Field,
   IconButton,
   Notice,
+  Toast,
   OptionGrid,
   OptionTile,
   Screen,
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { useClientValue } from "@/lib/client";
-import { formatRange } from "@/lib/format";
+import { formatRange, formatRemaining } from "@/lib/format";
 import { useInviteShare } from "@/lib/invite";
 import { useClipboardLink } from "@/lib/paste";
 import { SAMPLE_LINKS } from "@/lib/samples";
@@ -472,27 +473,65 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
   const isHost = me !== null && board !== null && board.ownerId === me.id;
+
+  /*
+   * 다시 확인은 방 단위로 잠긴다. 내가 누르지 않았어도 다른 사람이 방금 눌렀으면 잠겨 있다.
+   * 잠금 상태는 목록 응답에 실려 오므로, 이미 도는 폴링이 옆 사람의 클릭까지 몇 초 안에 날라 준다.
+   */
+  const { nextRefreshableAt, lastRefreshedBy } = list.refreshStatus;
+  const [now, setNow] = useState(() => Date.now());
+  const locked =
+    nextRefreshableAt !== null && new Date(nextRefreshableAt).getTime() > now;
+
+  /* 내가 누르지 않았는데 잠겨 있을 수 있다. 누가 눌렀는지 없으면 고장으로 보인다 */
+  const refreshHint = !locked
+    ? ""
+    : [
+        lastRefreshedBy === null ? null : `${lastRefreshedBy}님이 확인했어요`,
+        `${formatRemaining(nextRefreshableAt ?? "", now)} 새로고침 가능`,
+      ]
+        .filter((part) => part !== null)
+        .join(" · ");
+
+  /*
+   * 남은 시간이 분 단위라 1분마다면 충분하다.
+   * 갱신하지 않으면 방을 열어 둔 채로 한 시간이 지나도 버튼이 회색으로 남는다.
+   */
+  useEffect(() => {
+    if (!locked) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [locked]);
   /* 받아 온 페이지에서 센다. 뒤쪽 페이지에만 있으면 스크롤해서 카드가 실린 뒤에 배너가 뜬다 */
   const staleCount = candidates.filter((candidate) => candidate.stale).length;
 
   const refreshPrices = async () => {
-    if (refreshing) return;
+    if (refreshing || locked) return;
     setRefreshing(true);
     setRefreshNote(null);
     try {
       const result = await refreshCandidatePrices(code);
       await reload();
-      /* 읽지 못한 카드는 서버가 손대지 않아 다음에 다시 대상이 된다. 그래서 또 누르라고 말한다 */
+      /*
+       * 무엇이 얼마에서 얼마로 바뀌었는지는 적지 않는다. 목록은 지금 상태를 보여주는 자리라,
+       * 카드가 이미 새 값을 그리고 있으면 변화 내역은 결정에 쓰이지 않는다.
+       *
+       * 일부만 못 읽은 것도 적지 않는다 — 그 카드만 확인 시각이 안 올라가 "3일 전 확인" 으로
+       * 남으므로 화면이 이미 말하고 있다. 한 장도 못 읽었을 때만 다르게 말한다.
+       * 그때는 아무것도 안 바뀌었는데 최신이라고 하면 거짓말이 된다.
+       */
       setRefreshNote(
-        result.remaining === 0
-          ? `${result.refreshed}개 카드를 새 일정 기준으로 바꿨어요`
-          : `${result.refreshed}개를 바꿨어요. ${result.remaining}개는 숙소 정보를 못 읽어 다시 눌러 주세요`,
+        result.refreshed === 0 && result.remaining > 0
+          ? "지금은 못 읽었어요"
+          : "최신 정보예요",
       );
     } catch (refreshError) {
+      /* 쿨다운에 걸렸다면 그 사이 다른 사람이 눌렀다는 뜻이라, 목록을 다시 받아 잠금 상태를 맞춘다 */
+      await reload();
       setRefreshNote(
         refreshError instanceof Error
           ? refreshError.message
-          : "가격을 다시 확인하지 못했어요",
+          : "다시 확인하지 못했어요",
       );
     } finally {
       setRefreshing(false);
@@ -673,35 +712,60 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
               </p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={() => setStage({ kind: "input" })}
-            className="min-h-11 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold active:bg-surface"
-          >
-            숙소 추가
-          </button>
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <button
+              type="button"
+              onClick={() => setStage({ kind: "input" })}
+              className="min-h-11 rounded-full border border-line px-3 text-[13px] font-semibold active:bg-surface"
+            >
+              숙소 추가
+            </button>
+
+            {/*
+              방값이 올랐는지와 방이 아직 남았는지는 같은 질문이다 — 사이트를 한 번 읽으면 둘 다 온다.
+              그래서 버튼도 하나다.
+            */}
+            <button
+              type="button"
+              disabled={refreshing || locked}
+              onClick={() => void refreshPrices()}
+              className="flex min-h-9 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-muted-strong active:bg-surface disabled:text-muted disabled:active:bg-transparent"
+            >
+              <span aria-hidden>⟳</span>
+              {refreshing ? "확인 중…" : "새로고침"}
+            </button>
+
+          </div>
         </div>
 
-        {/* 골룸원에게는 그리지 않는다 — 눌러도 403 이 될 버튼이다 */}
-        {isHost && staleCount > 0 ? (
-          <div className="mb-3 rounded-2xl border border-accent bg-brand-soft px-4 py-3">
-            <p className="text-[13px] font-bold text-accent">
+        {/*
+          문구를 버튼과 같은 칸에 두면 그 칸이 문구 길이만큼 넓어져 제목 줄이 눌린다.
+          자리는 늘 비워 둔다 — 누른 순간 줄이 생기면 아래 카드가 통째로 밀린다.
+        */}
+        <p className="min-h-4 pb-2 text-right text-[11px] leading-4 text-muted">
+          {refreshHint}
+        </p>
+
+        {/*
+          골룸원에게도 그린다 — 새로고침이 방장 전용이 아니라 방 전체의 버튼이 됐다.
+
+          위에도 같은 버튼이 있지만 여기에도 둔다. 일정을 막 바꾼 직후에는 이 배너가
+          눈이 가는 자리라, 여기서 바로 누르지 못하면 위로 눈을 돌려 찾아야 한다.
+          잠금 상태(locked)를 함께 쓰므로 두 버튼이 어긋날 일은 없다.
+        */}
+        {staleCount > 0 ? (
+          <div className="mb-3 flex items-center gap-3 rounded-2xl border border-accent bg-brand-soft px-4 py-3">
+            <p className="min-w-0 flex-1 text-[13px] font-bold text-accent">
               일정이 바뀌어 {staleCount}개 카드의 가격이 예전 기준이에요
             </p>
             <button
               type="button"
-              disabled={refreshing}
+              disabled={refreshing || locked}
               onClick={() => void refreshPrices()}
-              className="mt-2 min-h-11 rounded-full border border-accent px-3 text-[13px] font-semibold text-accent active:opacity-70 disabled:opacity-50"
+              className="min-h-9 shrink-0 rounded-full border border-accent px-3 text-[13px] font-semibold text-accent active:opacity-70 disabled:opacity-50"
             >
-              {refreshing ? "다시 확인 중…" : "가격 다시 확인"}
+              {refreshing ? "확인 중…" : "새로고침"}
             </button>
-          </div>
-        ) : null}
-
-        {refreshNote ? (
-          <div className="pb-3">
-            <Notice>{refreshNote}</Notice>
           </div>
         ) : null}
 
@@ -1113,6 +1177,16 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
       </Sheet>
 
       <CoachMarks />
+
+      {/*
+        새로고침 결과는 사용자가 할 일이 없는 문구라 잠깐 떴다 사라진다.
+        목록 위에 자리를 잡으면 뜨고 사라질 때마다 카드가 밀렸다 당겨진다.
+      */}
+      <Toast
+        message={refreshNote}
+        onDone={() => setRefreshNote(null)}
+        duration={1000}
+      />
     </Screen>
   );
 }

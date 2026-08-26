@@ -313,6 +313,13 @@ export function hasFilter(query: CandidateQuery): boolean {
   );
 }
 
+/** 다시 확인 버튼을 활성으로 그릴지, 회색으로 그릴지를 정하는 값 */
+export type RefreshStatus = {
+  /** 이 시각 전에는 누를 수 없다. 아직 아무도 누르지 않았으면 null */
+  nextRefreshableAt: string | null;
+  lastRefreshedBy: string | null;
+};
+
 export type CandidateListView = {
   candidates: Candidate[];
   /** 머리말에 쓰는 수. 조건을 걸면 걸러낸 뒤의 수다 */
@@ -322,6 +329,8 @@ export type CandidateListView = {
   loadingMore: boolean;
   loadMore: () => void;
   reload: () => Promise<void>;
+  /** 목록과 같은 응답에 실려 온다. 그래서 3초 폴링이 잠금 상태까지 같이 나른다 */
+  refreshStatus: RefreshStatus;
 };
 
 const PAGE_SIZE = 20;
@@ -494,6 +503,11 @@ export function useCandidateList(
     loadingMore,
     loadMore,
     reload,
+    /* 첫 페이지든 마지막 페이지든 같은 값이 실려 온다. 마지막 것이 제일 최근에 받은 값이다 */
+    refreshStatus: {
+      nextRefreshableAt: last?.nextRefreshableAt ?? null,
+      lastRefreshedBy: last?.lastRefreshedBy ?? null,
+    },
   };
 }
 
@@ -558,7 +572,7 @@ export async function removeCandidate(code: string, candidate: Candidate) {
 
 export function refreshCandidatePrices(
   code: string,
-): Promise<{ refreshed: number; remaining: number }> {
+): Promise<api.RefreshResult> {
   return api.refreshCandidatePrices(code);
 }
 
