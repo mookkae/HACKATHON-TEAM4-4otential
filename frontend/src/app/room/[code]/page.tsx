@@ -923,6 +923,12 @@ export default function BoardPage({ params }: PageProps<"/room/[code]">) {
                     onOpen={() =>
                       router.push(`/room/${code}/candidate/${candidate.id}`)
                     }
+                    /* 댓글은 상세의 마지막 문단이라 해시를 달아 그 자리에서 열리게 한다 */
+                    onOpenComments={() =>
+                      router.push(
+                        `/room/${code}/candidate/${candidate.id}#comments`,
+                      )
+                    }
                   />
                 </li>
               ))}

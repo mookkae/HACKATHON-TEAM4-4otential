@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { use, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { CandidateHero } from "@/components/CandidateCard";
 import {
   AppBar,
@@ -106,6 +106,32 @@ export default function CandidateDetailPage({
   const [confirming, setConfirming] = useState<
     { kind: "candidate" } | { kind: "comment"; commentId: number } | null
   >(null);
+
+  const commentSection = useRef<HTMLElement | null>(null);
+  const scrolledToComments = useRef(false);
+
+  /*
+   * 목록에서 댓글 아이콘으로 들어오면 주소에 #comments 가 붙는다. 그 문단으로 데려간다.
+   *
+   * 브라우저의 해시 스크롤에 맡길 수 없다. 이 화면이 뜨는 시점에는 방과 댓글이 아직
+   * 도착하지 않아 #comments 를 가진 요소가 없고, 그 뒤 목록이 채워지면서 문단이 아래로
+   * 밀려 위치가 또 바뀐다. 그래서 둘 다 도착한 뒤 한 번만 옮긴다.
+   *
+   * 의존성 배열을 두지 않는 것은 "문단이 그려진 첫 렌더"를 미리 알 수 없기 때문이다.
+   * 옮긴 뒤에는 ref 가 다시 실행되는 것을 막는다 — 읽는 중에 댓글이 하나 늘어도
+   * 화면이 저 혼자 움직이지 않는다.
+   */
+  useEffect(() => {
+    if (scrolledToComments.current) return;
+    if (window.location.hash !== "#comments") return;
+    if (loading || commentsLoading) return;
+
+    const section = commentSection.current;
+    if (!section) return;
+
+    scrolledToComments.current = true;
+    section.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   if (loading) {
     return (
@@ -244,7 +270,7 @@ export default function CandidateDetailPage({
         ) : null}
 
         {/* 숙소별 논의는 여기에 묶인다. 방 전체 대화와 섞이지 않는다 */}
-        <section className="pt-6">
+        <section id="comments" ref={commentSection} className="pt-6">
           <h2 className="text-[15px] font-bold">댓글 {comments.length}</h2>
 
           {commentError ? (

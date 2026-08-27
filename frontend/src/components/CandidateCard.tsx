@@ -131,10 +131,12 @@ export function CandidateCard({
   candidate,
   nights,
   onOpen,
+  onOpenComments,
 }: {
   candidate: Candidate;
   nights: number;
   onOpen?: () => void;
+  onOpenComments?: () => void;
 }) {
   const state = candidateState(candidate);
   const dimmed = isDimmed(state);
@@ -241,11 +243,22 @@ export function CandidateCard({
 
       {/* 남이 이 숙소를 두고 무슨 말을 했는지가 카드에서 바로 보여야 눌러 볼 마음이 든다 */}
       <div className="mt-2 flex items-center border-t border-line pt-2 text-[12px] text-muted-strong">
-        <span className="ml-auto flex items-center gap-1">
+        {/*
+          마감된 후보도 댓글은 열어 준다. 제목으로 들어가는 길은 막아 두었지만 상세의
+          하단 자리가 마감 문구로 바뀌어 예약으로 새어 나갈 곳이 없고, 왜 접었는지가
+          적혀 있는 곳이 댓글이라 오히려 마감된 카드에서 더 읽을 것이 있다.
+
+          py 와 -my 로 누를 자리만 넓힌다. 줄 높이를 키우면 카드가 피그마와 어긋난다.
+        */}
+        <button
+          type="button"
+          onClick={onOpenComments}
+          aria-label={`댓글 ${candidate.commentCount}개 보기`}
+          className="-my-2 ml-auto flex items-center gap-1 py-2 pl-4 active:opacity-60"
+        >
           <img src="/icons/chat.svg" alt="" className="size-[18px]" />
-          <span className="sr-only">댓글</span>
           {candidate.commentCount}
-        </span>
+        </button>
       </div>
     </article>
   );
