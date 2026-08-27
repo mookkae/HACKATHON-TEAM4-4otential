@@ -92,15 +92,29 @@ public class AirbnbAccommodationReader implements AccommodationReader {
                 stay.imageUrl());
     }
 
-    // "₩300,000" 처럼 통화 기호와 콤마가 든 문자열이다.
-    // 비어 있으면 그 날짜에 예약이 불가능하다는 뜻이고 파싱 실패가 아니다
+    // 할인 중이면 price 대신 discountedPrice 와 originalPrice 로 온다.
+    // 둘 다 비어 있으면 그 날짜에 예약이 불가능하다는 뜻이고 파싱 실패가 아니다
     private RoomPrice priceOf(JsonNode bookIt) {
-        String formatted = bookIt.path("structuredDisplayPrice")
-                .path("primaryLine").path("price").asString(null);
+        JsonNode line = bookIt.path("structuredDisplayPrice").path("primaryLine");
+        Long total = wonOf(line.path("price"));
+        if (total == null) {
+            total = wonOf(line.path("discountedPrice"));
+        }
+        if (total == null) {
+            return null;
+        }
+        // 정가가 총액보다 낮은 짝을 그대로 넘기면 RoomPrice 가 거부해 후보 등록이 통째로 죽는다
+        Long original = wonOf(line.path("originalPrice"));
+        return new RoomPrice(total, original != null && original >= total ? original : null);
+    }
+
+    // "₩300,000" 처럼 통화 기호와 콤마가 든 문자열이다
+    private Long wonOf(JsonNode node) {
+        String formatted = node.asString(null);
         if (formatted == null || formatted.isBlank()) {
             return null;
         }
-        return new RoomPrice(Long.parseLong(formatted.replaceAll("[^0-9]", "")), null);
+        return Long.parseLong(formatted.replaceAll("[^0-9]", ""));
     }
 
     private List<String> amenitiesOf(JsonNode sections) {

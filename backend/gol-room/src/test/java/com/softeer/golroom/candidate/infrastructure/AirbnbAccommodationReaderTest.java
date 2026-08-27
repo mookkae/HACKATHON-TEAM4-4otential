@@ -67,6 +67,22 @@ class AirbnbAccommodationReaderTest {
         assertThat(room.name()).isNotBlank();
     }
 
+    // 할인 중이면 primaryLine 에서 price 가 통째로 빠지고
+    // discountedPrice / originalPrice 가 대신 온다
+    @DisplayName("할인 중이면 할인가를 총액으로, 할인 전 금액을 정가로 읽는다")
+    @Test
+    void parsesDiscountedPrice() throws Exception {
+        // when
+        ParsedRoom room = parse("fixtures/airbnb-bookit-discounted.json").rooms().getFirst();
+
+        // then : "2박 x ₩53,500" 을 할인한 총액이 107,000 이다
+        assertThat(room.price().totalWon()).isEqualTo(107_000L);
+        assertThat(room.price().originalWon()).isEqualTo(120_224L);
+        // then : 10.99% 를 내림한 값이다
+        assertThat(room.price().discountRate()).isEqualTo(10);
+        assertThat(room.soldOut()).isFalse();
+    }
+
     @DisplayName("숙소 조회 URL 에 골룸방의 날짜와 인원이 붙는다")
     @Test
     void buildsUrlFromStayQuery() {
